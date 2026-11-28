@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NoiseFit Pulse 2 Pro — Web Connect &amp; Theme Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Navigation / Status Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <span class="pulse-dot"></span>
+        </div>
+        <div>
+          <h1>NoiseFit Pulse 2 Pro</h1>
+          <p class="subtitle">Web Bluetooth Connect &amp; 240&times;280 Theme Studio</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="btSupportBadge" class="pill pill-neutral" title="Web Bluetooth API availability">
+          Checking Web Bluetooth...
+        </div>
+        <div id="connectionPill" class="pill pill-disconnected">
+          <span class="status-led"></span>
+          <span id="connectionLabel">Disconnected</span>
+        </div>
+        <button id="headerSoundBtn" class="btn btn-secondary" disabled title="Ring/vibrate watch to verify connection">
+          Send Sound
+        </button>
+        <button id="headerConnectBtn" class="btn btn-primary">
+          Connect Watch
+        </button>
+      </div>
+    </header>
+
+    <!-- Secure Context / Browser Warning Banner (shown dynamically if needed) -->
+    <div id="envBanner" class="banner hidden" role="alert"></div>
+
+    <!-- Main 2-Column Workspace -->
+    <main class="workspace">
+      <!-- Left Column: Hardware Watch Preview -->
+      <section class="watch-stage" aria-label="Live Smartwatch Preview">
+        <div class="stage-header">
+          <div>
+            <h2>Live Watch Preview</h2>
+            <span class="meta-text">1.8&quot; TFT &bull; 240 &times; 280 px</span>
+          </div>
+          <div class="preview-controls">
+            <label class="toggle-chip">
+              <input type="checkbox" id="liveClockToggle" checked />
+              <span>Live Time</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="watch-hardware-wrap">
+          <div class="watch-strap strap-top" aria-hidden="true"></div>
+          <div class="watch-case">
+            <div class="watch-crown" aria-hidden="true" title="Side Button"></div>
+            <div class="watch-bezel">
+              <canvas
+                id="watchCanvas"
+                width="240"
+                height="280"
+                aria-label="240 by 280 smartwatch face preview"
+              ></canvas>
+            </div>
+          </div>
+          <div class="watch-strap strap-bottom" aria-hidden="true"></div>
+        </div>
+
+        <div class="watch-quick-stats">
+          <div class="stat-chip">
+            <span class="stat-label">Battery</span>
+            <span class="stat-value" id="statBattery">--%</span>
+          </div>
+          <div class="stat-chip">
+            <span class="stat-label">Heart Rate</span>
+            <span class="stat-value" id="statHr">-- bpm</span>
+          </div>
+          <div class="stat-chip">
+            <span class="stat-label">Active Theme</span>
+            <span class="stat-value" id="statThemeName">Obsidian Pulse</span>
+          </div>
+        </div>
+
+        <div class="stage-footer-actions">
+          <button id="pushThemeBtn" class="btn btn-accent btn-block">
+            Send Theme to Connected Watch
+          </button>
+          <div class="export-row">
+            <button id="downloadPngBtn" class="btn btn-ghost btn-sm">Download 240&times;280 PNG</button>
+            <button id="downloadRgb565Btn" class="btn btn-ghost btn-sm">Export RGB565 .bin</button>
+          </div>
+          <div id="transferProgressWrap" class="progress-wrap hidden">
+            <div class="progress-meta">
+              <span id="transferStatusText">Preparing payload...</span>
+              <span id="transferPercentText">0%</span>
+            </div>
+            <div class="progress-bar">
+              <div id="transferProgressFill" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Studio, Connection & Protocol Tools -->
+      <section class="control-panel">
+        <nav class="tabs" role="tablist" aria-label="Workspace Sections">
+          <button class="tab-btn active" role="tab" aria-selected="true" data-tab="themes">
+            Theme Studio
+          </button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-tab="connect">
+            BLE Connect &amp; Sync
+          </button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-tab="spotify">
+            Music &amp; Spotify
+          </button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-tab="gatt">
+            GATT Explorer &amp; Logs
+          </button>
+        </nav>
+
+        <!-- TAB 1: THEME STUDIO -->
+        <div id="tab-themes" class="tab-pane active" role="tabpanel">
+          <div class="panel-card">
+            <div class="card-head">
+              <h3>Preset Themes</h3>
+              <button id="saveCustomThemeBtn" class="btn btn-secondary btn-sm">
+                + Save Current as My Theme
+              </button>
+            </div>
+            <div id="presetGrid" class="preset-grid"></div>
+          </div>
+
+          <div class="panel-card" id="savedThemesCard">
+            <div class="card-head">
+              <h3>My Saved Themes</h3>
+              <span class="meta-text" id="savedCountLabel">0 saved</span>
+            </div>
+            <div id="savedThemesGrid" class="preset-grid"></div>
+          </div>
+
+          <div class="panel-card">
+            <div class="card-head">
+              <h3>Customize According to You</h3>
+              <button id="resetThemeBtn" class="btn btn-ghost btn-sm">Reset</button>
+            </div>
+
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="themeNameInput">Theme Name</label>
+                <input type="text" id="themeNameInput" maxlength="28" value="Obsidian Pulse" />
+              </div>
+
+              <div class="form-field">
+                <label for="clockStyleSelect">Clock Layout</label>
+                <select id="clockStyleSelect">
+                  <option value="digital-bold">Digital Bold</option>
+                  <option value="digital-stacked">Digital Stacked (Big)</option>
+                  <option value="analog-minimal">Analog Minimal</option>
+                  <option value="split-cyber">Split Telemetry</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="fontFamilySelect">Typography</label>
+                <select id="fontFamilySelect">
+                  <option value="Inter, system-ui, sans-serif">Modern Sans</option>
+                  <option value="'JetBrains Mono', Consolas, monospace">Tech Mono</option>
+                  <option value="Georgia, serif">Classic Serif</option>
+                  <option value="'Trebuchet MS', sans-serif">Sport Condensed</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="timePositionSelect">Time Alignment</label>
+                <select id="timePositionSelect">
+                  <option value="top">Top</option>
+                  <option value="center">Center</option>
+                  <option value="bottom">Bottom</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="bgModeSelect">Background Type</label>
+                <select id="bgModeSelect">
+                  <option value="gradient">Dual Gradient</option>
+                  <option value="solid">Solid Color</option>
+                  <option value="radial">Radial Glow</option>
+                  <option value="image">Custom Photo / Wallpaper</option>
+                </select>
+              </div>
+
+              <div class="form-field" id="gradientAngleField">
+                <label for="bgAngleInput">Gradient Angle (<span id="bgAngleVal">145</span>&deg;)</label>
+                <input type="range" id="bgAngleInput" min="0" max="360" value="145" />
+              </div>
+
+              <div class="form-field color-field">
+                <label for="bgColor1Input">Background Primary</label>
+                <div class="color-input-wrap">
+                  <input type="color" id="bgColor1Input" value="#090d16" />
+                  <span class="color-hex" id="bgColor1Hex">#090D16</span>
+                </div>
+              </div>
+
+              <div class="form-field color-field" id="bgColor2Field">
+                <label for="bgColor2Input">Background Secondary</label>
+                <div class="color-input-wrap">
+                  <input type="color" id="bgColor2Input" value="#172554" />
+                  <span class="color-hex" id="bgColor2Hex">#172554</span>
+                </div>
+              </div>
+
+              <div class="form-field color-field">
+                <label for="timeColorInput">Clock Color</label>
+                <div class="color-input-wrap">
+                  <input type="color" id="timeColorInput" value="#f8fafc" />
+                  <span class="color-hex" id="timeColorHex">#F8FAFC</span>
+                </div>
+              </div>
+
+              <div class="form-field color-field">
+                <label for="accentColorInput">Accent Color</label>
+                <div class="color-input-wrap">
+                  <input type="color" id="accentColorInput" value="#a3e635" />
+                  <span class="color-hex" id="accentColorHex">#A3E635</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Custom Photo Controls -->
+            <div id="customImageControls" class="image-upload-box hidden">
+              <div class="upload-row">
+                <label class="btn btn-secondary btn-sm file-btn">
+                  Upload Wallpaper Photo
+                  <input type="file" id="bgImageInput" accept="image/*" hidden />
+                </label>
+                <button id="clearImageBtn" class="btn btn-ghost btn-sm">Clear Photo</button>
+              </div>
+              <div class="form-grid" style="margin-top: 0.75rem;">
+                <div class="form-field">
+                  <label for="imgDimInput">Overlay Dimming (<span id="imgDimVal">35</span>%)</label>
+                  <input type="range" id="imgDimInput" min="0" max="85" value="35" />
+                </div>
+                <div class="form-field">
+                  <label for="imgZoomInput">Photo Zoom (<span id="imgZoomVal">100</span>%)</label>
+                  <input type="range" id="imgZoomInput" min="100" max="220" value="100" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Widget Toggles -->
+            <div class="widget-toggles">
+              <span class="section-label">Watchface Data &amp; Widgets</span>
+              <div class="toggle-grid">
+                <label class="toggle-chip">
+                  <input type="checkbox" id="showDateCheck" checked />
+                  <span>Date &amp; Day</span>
+                </label>
+                <label class="toggle-chip">
+                  <input type="checkbox" id="showSecondsCheck" />
+                  <span>Seconds</span>
+                </label>
+                <label class="toggle-chip">
+                  <input type="checkbox" id="use24hCheck" />
+                  <span>24-Hour Format</span>
+                </label>
+                <label class="toggle-chip">
+                  <input type="checkbox" id="showStepsCheck" checked />
+                  <span>Steps Counter</span>
+                </label>
+                <label class="toggle-chip">
+                  <input type="checkbox" id="showHrCheck" checked />
+                  <span>Heart Rate</span>
+                </label>
+                <label class="toggle-chip">
+                  <input type="checkbox" id="showBatteryCheck" checked />
+                  <span>Battery Bar</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: BLE CONNECT & SYNC -->
+        <div id="tab-connect" class="tab-pane" role="tabpanel">
+          <div class="panel-card">
+            <div class="card-head">
+              <h3>Connect Your NoiseFit Pulse 2 Pro</h3>
+              <span id="deviceNameBadge" class="pill pill-neutral">No device paired</span>
+            </div>
+
+            <div class="checklist-box">
+              <strong>Before clicking Connect:</strong>
+              <ol>
+                <li>Turn on Bluetooth on your computer (or Android phone) and keep the watch nearby and awake.</li>
+                <li>Disconnect or force-stop the <strong>NoiseFit</strong> app on your phone temporarily &mdash; BLE watches usually allow only one active BLE client at a time.</li>
+                <li>Open this page in <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong> on <code>http://localhost:8080</code> (not <code>file://</code>).</li>
+              </ol>
+            </div>
+
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="scanModeSelect">Bluetooth Scan Mode</label>
+                <select id="scanModeSelect">
+                  <option value="all">Show All Nearby BLE Devices (Recommended)</option>
+                  <option value="noise">Filter Noise / Pulse / ColorFit Names</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="customUuidsInput">Extra Custom Service UUIDs (optional, comma-separated)</label>
+                <input
+                  type="text"
+                  id="customUuidsInput"
+                  placeholder="e.g. 0000feea-0000-1000-8000-00805f9b34fb, 16186f00-..."
+                />
+              </div>
+            </div>
+
+            <div class="action-row">
+              <button id="connectWatchBtn" class="btn btn-primary">
+                Scan &amp; Connect Watch
+              </button>
+              <button id="disconnectWatchBtn" class="btn btn-danger" disabled>
+                Disconnect
+              </button>
+              <button id="refreshStatsBtn" class="btn btn-secondary" disabled>
+                Refresh Device Info
+              </button>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="card-head">
+              <h3>Device Telemetry</h3>
+              <span class="meta-text" id="servicesCountText">0 GATT services discovered</span>
+            </div>
+            <div id="deviceInfoGrid" class="info-grid">
+              <div class="info-item">
+                <span class="info-key">Device Name</span>
+                <span class="info-val" id="infoName">&mdash;</span>
+              </div>
+              <div class="info-item">
+                <span class="info-key">Manufacturer</span>
+                <span class="info-val" id="infoManufacturer">&mdash;</span>
+              </div>
+              <div class="info-item">
+                <span class="info-key">Model / Hardware</span>
+                <span class="info-val" id="infoModel">&mdash;</span>
+              </div>
+              <div class="info-item">
+                <span class="info-key">Firmware / Software</span>
+                <span class="info-val" id="infoFirmware">&mdash;</span>
+              </div>
+              <div class="info-item">
+                <span class="info-key">Battery Level</span>
+                <span class="info-val" id="infoBattery">&mdash;</span>
+              </div>
+              <div class="info-item">
+                <span class="info-key">Live Heart Rate</span>
+                <span class="info-val" id="infoHeartRate">&mdash;</span>
+              </div>
+              <div class="info-item">
+                <span class="info-key">Detected Protocol</span>
+                <span class="info-val" id="infoProtocol">&mdash;</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="card-head">
+              <h3>Watch Controls (MOYOUNG-V2 Live Commands)</h3>
+              <span class="meta-text" id="activeFaceBadge">Active Slot: &mdash;</span>
+            </div>
+            <div class="action-row" style="margin-top: 0;">
+              <button id="findWatchBtn" class="btn btn-primary btn-sm" disabled>
+                Send Sound / Ping Watch
+              </button>
+              <button id="syncTimeBtn" class="btn btn-secondary btn-sm" disabled>
+                Sync Time
+              </button>
+              <button id="queryFaceBtn" class="btn btn-secondary btn-sm" disabled>
+                Check Active Face
+              </button>
+              <button id="queryLayoutBtn" class="btn btn-secondary btn-sm" disabled>
+                Check Layout (0x39)
+              </button>
+              <button id="triggerHrBtn" class="btn btn-secondary btn-sm" disabled>
+                Measure Heart Rate
+              </button>
+            </div>
+            <div class="slot-switcher">
+              <span class="section-label">Switch Built-in / Custom Watchface Slot:</span>
+              <div class="slot-btn-row" id="faceSlotButtons">
+                <button class="btn btn-ghost btn-sm face-slot-btn" data-slot="0" disabled>Slot 0</button>
+                <button class="btn btn-ghost btn-sm face-slot-btn" data-slot="1" disabled>Slot 1 (Custom)</button>
+                <button class="btn btn-ghost btn-sm face-slot-btn" data-slot="2" disabled>Slot 2</button>
+                <button class="btn btn-ghost btn-sm face-slot-btn" data-slot="3" disabled>Slot 3</button>
+                <button class="btn btn-ghost btn-sm face-slot-btn" data-slot="4" disabled>Slot 4</button>
+                <button class="btn btn-ghost btn-sm face-slot-btn" data-slot="5" disabled>Slot 5</button>
+                <button class="btn btn-ghost btn-sm face-slot-btn" data-slot="6" disabled>Slot 6</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="card-head">
+              <h3>Watchface Upload Configuration</h3>
+              <span class="meta-text">MOYOUNG-V2 (0xFEE2 / 0xFEE6)</span>
+            </div>
+
+            <div class="notice-box" id="protocolNoticeBox">
+              <strong>MOYOUNG-V2 Protocol Matched:</strong> Your Pulse 2 Pro exposes <code>0xFEEA</code> (<code>0xFEE2</code> control, <code>0xFEE6</code> data stream, <code>0xFEE3</code> notify). Use <strong>Send Theme to Connected Watch</strong> to upload your custom <code>240&times;280</code> design as a MoYoung V2 custom watchface background and switch to the custom slot automatically.
+            </div>
+
+            <div class="form-grid" style="margin-top: 0.9rem;">
+              <div class="form-field">
+                <label for="packetModeSelect">Watchface Upload Mode</label>
+                <select id="packetModeSelect">
+                  <option value="moyoung-bg-preview" selected>MoYoung V2 Background + Preview (240&times;280 + 140&times;163)</option>
+                  <option value="moyoung-bg">MoYoung V2 Background Only (240&times;280)</option>
+                  <option value="rgb565-raw">Raw RGB565 Stream (Generic)</option>
+                  <option value="custom-prefix">Custom Hex Preamble + RGB565</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="rgbEndianSelect">Pixel Byte Order</label>
+                <select id="rgbEndianSelect">
+                  <option value="be" selected>Big-Endian RGB565 (DaFit / DaFbc Standard)</option>
+                  <option value="le">Little-Endian RGB565</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="targetFaceSlotSelect">Target Watchface Slot</label>
+                <select id="targetFaceSlotSelect">
+                  <option value="1" selected>Slot 1 (Default Custom Photo/BG)</option>
+                  <option value="0">Slot 0</option>
+                  <option value="2">Slot 2</option>
+                  <option value="3">Slot 3</option>
+                  <option value="4">Slot 4</option>
+                  <option value="5">Slot 5</option>
+                  <option value="6">Slot 6</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="writeCharSelect">Data Write Characteristic</label>
+                <select id="writeCharSelect">
+                  <option value="">Connect watch to discover characteristics...</option>
+                </select>
+              </div>
+              <div class="form-field hidden" id="customPreambleField">
+                <label for="customPreambleInput">Hex Preamble Bytes</label>
+                <input type="text" id="customPreambleInput" placeholder="e.g. AA 55 01 00" />
+              </div>
+              <div class="form-field">
+                <label for="chunkSizeInput">BLE Chunk Size (auto-steps down if needed)</label>
+                <input type="number" id="chunkSizeInput" min="20" max="512" step="4" value="512" />
+              </div>
+            </div>
+            <div class="toggle-grid" style="margin-top: 0.85rem;">
+              <label class="toggle-chip">
+                <input type="checkbox" id="bgOnlyUploadCheck" />
+                <span>Send Clean Background Only (let watch draw clock)</span>
+              </label>
+              <label class="toggle-chip">
+                <input type="checkbox" id="applyOverlayLayoutCheck" checked />
+                <span>Sync Clock Position, Color &amp; MD5 (CMD 0x38)</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: GATT EXPLORER & LOGS -->
+        <div id="tab-gatt" class="tab-pane" role="tabpanel">
+          <div class="panel-card">
+            <div class="card-head">
+              <h3>Discovered GATT Services &amp; Characteristics</h3>
+              <div class="char-actions">
+                <button id="copyGattBtn" class="btn btn-primary btn-sm" disabled>
+                  Copy GATT Summary
+                </button>
+                <button id="exportGattBtn" class="btn btn-secondary btn-sm" disabled>
+                  Export GATT Profile JSON
+                </button>
+              </div>
+            </div>
+            <div id="gattTree" class="gatt-tree">
+              <p class="empty-state">Connect your smartwatch to inspect its live Bluetooth GATT services and characteristics.</p>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="card-head">
+              <h3>Custom BLE Packet Sender</h3>
+            </div>
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="consoleCharSelect">Characteristic</label>
+                <select id="consoleCharSelect">
+                  <option value="">Select a writable characteristic...</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="consoleHexInput">Hex Bytes (space-separated)</label>
+                <input type="text" id="consoleHexInput" placeholder="e.g. 01 02 A0 FF" />
+              </div>
+            </div>
+            <div class="action-row">
+              <button id="sendHexBtn" class="btn btn-primary btn-sm" disabled>Send Hex Command</button>
+              <button id="clearLogBtn" class="btn btn-ghost btn-sm">Clear Log</button>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="card-head">
+              <h3>Live BLE Activity Log</h3>
+              <div class="char-actions">
+                <span class="meta-text" id="logCountLabel">0 events</span>
+                <button id="copyLogBtn" class="btn btn-secondary btn-sm">Copy Activity Log</button>
+              </div>
+            </div>
+            <div id="bleLogConsole" class="log-console" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <!-- TAB 4: MUSIC & SPOTIFY (SIMPLE 1-CLICK PLAYER) -->
+        <div id="tab-spotify" class="tab-pane" role="tabpanel">
+          <!-- Card 1: Zero-Setup Instant Music Player (Online Search + Local Songs + Watch Sync) -->
+          <div class="panel-card">
+            <div class="card-head">
+              <h3>Music Player (No Login Needed &bull; Watch Control)</h3>
+              <label class="toggle-chip">
+                <input type="checkbox" id="watchMusicBridgeCheck" checked />
+                <span>Control from Watch</span>
+              </label>
+            </div>
+
+            <div class="now-playing-box">
+              <img id="localAlbumArt" class="album-art" alt="Song cover" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='0 0 88 88'%3E%3Crect width='88' height='88' rx='12' fill='%23162032'/%3E%3Ccircle cx='44' cy='44' r='22' fill='%231db954' opacity='0.25'/%3E%3Ctext x='44' y='50' font-family='sans-serif' font-size='22' text-anchor='middle' fill='%231db954'%3E%E2%99%AB%3C/text%3E%3C/svg%3E" />
+              <div class="now-playing-meta">
+                <div id="simpleTrackTitle" class="track-title">Pick or search any song below</div>
+                <div id="simpleTrackArtist" class="track-artist">Full songs play here &amp; sync to your Pulse 2 Pro</div>
+                <div class="seek-row">
+                  <span id="audioCurrentTime" class="meta-text">0:00</span>
+                  <input type="range" id="audioSeekBar" min="0" max="100" value="0" />
+                  <span id="audioTotalTime" class="meta-text">0:00</span>
+                </div>
+                <div class="transport-row">
+                  <button id="simplePrevBtn" class="btn btn-secondary btn-sm">&#9198; Prev</button>
+                  <button id="simplePlayPauseBtn" class="btn btn-spotify btn-sm">&#9654; Play</button>
+                  <button id="simpleNextBtn" class="btn btn-secondary btn-sm">Next &#9197;</button>
+                  <div class="volume-wrap">
+                    <span class="meta-text">Vol</span>
+                    <input type="range" id="simpleVolumeSlider" min="0" max="100" value="80" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <audio id="mainAudioPlayer" preload="metadata"></audio>
+
+            <!-- Instant Search + Add Local MP3 -->
+            <div class="spotify-browser">
+              <div class="search-bar-row">
+                <input
+                  type="text"
+                  id="quickMusicSearchInput"
+                  placeholder="Search any song or mood (e.g. lofi, workout, arijit)..."
+                />
+                <button id="quickMusicSearchBtn" class="btn btn-spotify btn-sm">Search Songs</button>
+                <label class="btn btn-secondary btn-sm file-btn">
+                  + Add MP3 Files
+                  <input type="file" id="localAudioFilesInput" accept="audio/*" multiple hidden />
+                </label>
+              </div>
+
+              <div class="slot-btn-row" style="margin-top: 0.65rem;">
+                <button class="btn btn-ghost btn-sm quick-mood-btn" data-query="lofi chill">Lo-Fi Chill</button>
+                <button class="btn btn-ghost btn-sm quick-mood-btn" data-query="workout gym">Workout</button>
+                <button class="btn btn-ghost btn-sm quick-mood-btn" data-query="pop hits">Pop Hits</button>
+                <button class="btn btn-ghost btn-sm quick-mood-btn" data-query="hindi bollywood">Hindi / Bollywood</button>
+                <button class="btn btn-ghost btn-sm quick-mood-btn" data-query="phonk">Phonk</button>
+              </div>
+
+              <div id="quickMusicList" class="spotify-results">
+                <p class="empty-state">Click a mood button above, search any song, or click <strong>+ Add MP3 Files</strong> to play right away.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 2: Simple Spotify Player (Paste Link or Pick Playlist) -->
+          <div class="panel-card">
+            <div class="card-head">
+              <h3>Spotify Player (Paste Any Spotify Link)</h3>
+              <span class="meta-text">Works with Free &amp; Premium</span>
+            </div>
+
+            <div class="search-bar-row">
+              <input
+                type="text"
+                id="spotifyEmbedUrlInput"
+                placeholder="Paste any Spotify song or playlist link (open.spotify.com/...)"
+              />
+              <button id="loadSpotifyEmbedBtn" class="btn btn-spotify btn-sm">Play Link</button>
+            </div>
+
+            <div class="slot-btn-row" style="margin-top: 0.7rem;">
+              <button class="btn btn-ghost btn-sm embed-preset-btn" data-uri="playlist/37i9dQZF1DXcBWIGoYBM5M">Today&rsquo;s Top Hits</button>
+              <button class="btn btn-ghost btn-sm embed-preset-btn" data-uri="playlist/37i9dQZF1DX76Wlfdnj7AP">Beast Mode Workout</button>
+              <button class="btn btn-ghost btn-sm embed-preset-btn" data-uri="playlist/37i9dQZF1DX0XUsuxWHRQd">RapCaviar</button>
+              <button class="btn btn-ghost btn-sm embed-preset-btn" data-uri="playlist/37i9dQZF1DWWQRwui0ExPn">Lo-Fi Beats</button>
+            </div>
+
+            <div class="spotify-embed-wrap">
+              <iframe
+                id="spotifyEmbedFrame"
+                title="Spotify Web Player Embed"
+                src="https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M?utm_source=generator&theme=0"
+                width="100%"
+                height="352"
+                frameborder="0"
+                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                loading="lazy"
+              ></iframe>
+            </div>
+
+            <!-- Collapsible Advanced Spotify Account Login -->
+            <details class="advanced-details">
+              <summary>Advanced: Connect Spotify Developer Account (for Spotify Premium SDK)</summary>
+              <div class="advanced-body">
+                <div id="spotifyOriginBanner" class="banner hidden" role="alert">
+                  Spotify OAuth requires <code>http://127.0.0.1:8080/</code> instead of <code>localhost</code>.
+                  <button id="switchTo127Btn" class="btn btn-primary btn-sm" style="margin-left: 0.5rem;">
+                    Open 127.0.0.1:8080
+                  </button>
+                </div>
+                <div class="form-grid">
+                  <div class="form-field">
+                    <label for="spotifyClientIdInput">Spotify Client ID (Redirect URI: <code>http://127.0.0.1:8080/</code>)</label>
+                    <input type="text" id="spotifyClientIdInput" placeholder="Paste 32-character Spotify Client ID" />
+                  </div>
+                  <div class="form-field" style="justify-content: flex-end;">
+                    <span id="spotifyStatusBadge" class="pill pill-neutral">Not signed in</span>
+                  </div>
+                </div>
+                <div class="action-row">
+                  <button id="spotifyConnectBtn" class="btn btn-spotify btn-sm">Connect Spotify Account</button>
+                  <button id="spotifyDisconnectBtn" class="btn btn-danger btn-sm hidden">Sign Out Spotify</button>
+                </div>
+
+                <div id="spotifyPlayerCard" class="hidden" style="margin-top: 1rem;">
+                  <span class="meta-text" id="spotifyDeviceStateText">Initializing player...</span>
+                  <div class="now-playing-box" style="margin-top: 0.5rem;">
+                    <img id="spotifyAlbumArt" class="album-art" alt="Album artwork" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='0 0 88 88'%3E%3Crect width='88' height='88' rx='12' fill='%23162032'/%3E%3Ccircle cx='44' cy='44' r='22' fill='%231db954' opacity='0.25'/%3E%3Ctext x='44' y='50' font-family='sans-serif' font-size='22' text-anchor='middle' fill='%231db954'%3E%E2%99%AB%3C/text%3E%3C/svg%3E" />
+                    <div class="now-playing-meta">
+                      <div id="spotifyTrackTitle" class="track-title">Nothing playing yet</div>
+                      <div id="spotifyTrackArtist" class="track-artist">Search below</div>
+                      <div class="transport-row">
+                        <button id="spPrevBtn" class="btn btn-secondary btn-sm">&#9198; Prev</button>
+                        <button id="spPlayPauseBtn" class="btn btn-spotify btn-sm">&#9654; Play</button>
+                        <button id="spNextBtn" class="btn btn-secondary btn-sm">Next &#9197;</button>
+                        <div class="volume-wrap">
+                          <span class="meta-text">Vol</span>
+                          <input type="range" id="spVolumeSlider" min="0" max="100" value="75" />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="spotify-browser">
+                    <div class="search-bar-row">
+                      <input type="text" id="spotifySearchInput" placeholder="Search Spotify tracks..." />
+                      <button id="spotifySearchBtn" class="btn btn-primary btn-sm">Search</button>
+                      <button id="spotifyLoadPlaylistsBtn" class="btn btn-secondary btn-sm">My Playlists</button>
+                    </div>
+                    <div id="spotifyResultsList" class="spotify-results"></div>
+                  </div>
+                </div>
+              </div>
+            </details>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0b0f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="JD Player" />
+  <title>JD Player — iOS Spatial Music</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="player.css" />
+</head>
+<body>
+  <!-- Ambient Dynamic Wallpaper Glow -->
+  <div class="ambient-mesh" aria-hidden="true">
+    <div class="mesh-blob mesh-1"></div>
+    <div class="mesh-blob mesh-2"></div>
+    <div class="mesh-blob mesh-3"></div>
+  </div>
+
+  <!-- Mobile Drawer Backdrop -->
+  <div id="drawerBackdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
+
+  <div class="layout">
+    <!-- Floating Liquid Glass Sidebar / Slide-over Sheet on Phone & Tablet -->
+    <aside id="sidebar" class="sidebar liquid-glass" aria-label="Music Library">
+      <div class="sidebar-top">
+        <div class="brand">
+          <img src="icon.svg" alt="JD Player Logo" class="brand-logo" />
+          <div>
+            <h1>JD Player</h1>
+            <span>Spatial Audio &bull; Ad-Free</span>
+          </div>
+        </div>
+        <button id="closeDrawerBtn" class="icon-btn mobile-only" aria-label="Close menu">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Library</div>
+        <button class="nav-item active" data-collection="discover">
+          <svg viewBox="0 0 24 24" class="sf-ico"><circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+          <span>Listen Now</span>
+        </button>
+        <button class="nav-item" data-collection="liked">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M12 21s-7-4.5-9-9.2C1.4 8 3.8 4.5 7.5 4.5c2.1 0 3.7 1.1 4.5 2.5.8-1.4 2.4-2.5 4.5-2.5 3.7 0 6.1 3.5 4.5 7.3C19 16.5 12 21 12 21z"/></svg>
+          <span>Favorites</span>
+          <span class="badge" id="likedCountBadge">0</span>
+        </button>
+        <button class="nav-item" data-collection="offline">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+          <span>Downloaded</span>
+          <span class="badge" id="offlineCountBadge">0</span>
+        </button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Charts &amp; New</div>
+        <button class="nav-item" data-collection="latest-hindi">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+          <span>Latest Hindi</span>
+        </button>
+        <button class="nav-item" data-collection="latest-punjabi">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          <span>Punjabi Hits</span>
+        </button>
+        <button class="nav-item" data-collection="latest-english">
+          <svg viewBox="0 0 24 24" class="sf-ico"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>
+          <span>Global Pop</span>
+        </button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Hindi Moods</div>
+        <button class="nav-item" data-collection="mood-romantic">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M12 21s-7-4.5-9-9.2C1.4 8 3.8 4.5 7.5 4.5c2.1 0 3.7 1.1 4.5 2.5.8-1.4 2.4-2.5 4.5-2.5 3.7 0 6.1 3.5 4.5 7.3C19 16.5 12 21 12 21z"/></svg>
+          <span>Romantic Hindi</span>
+        </button>
+        <button class="nav-item" data-collection="mood-chill">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
+          <span>Late Night Chill</span>
+        </button>
+        <button class="nav-item" data-collection="mood-workout">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+          <span>Workout &amp; Gym</span>
+        </button>
+        <button class="nav-item" data-collection="mood-roadtrip">
+          <svg viewBox="0 0 24 24" class="sf-ico"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 3"/></svg>
+          <span>Road Trip Hindi</span>
+        </button>
+        <button class="nav-item" data-collection="mood-party">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          <span>Party Bollywood</span>
+        </button>
+        <button class="nav-item" data-collection="mood-sufi">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3z"/></svg>
+          <span>Sufi &amp; Soul</span>
+        </button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Timeless Eras</div>
+        <button class="nav-item" data-collection="old-90s">
+          <svg viewBox="0 0 24 24" class="sf-ico"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg>
+          <span>90s Bollywood</span>
+        </button>
+        <button class="nav-item" data-collection="old-kishore">
+          <svg viewBox="0 0 24 24" class="sf-ico"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0014 0M12 17v5m-4 0h8"/></svg>
+          <span>Kishore &amp; Rafi</span>
+        </button>
+        <button class="nav-item" data-collection="old-lata">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3z"/></svg>
+          <span>Lata &amp; Asha</span>
+        </button>
+        <button class="nav-item" data-collection="old-2000s">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M4 17l6-6 4 4 6-8"/></svg>
+          <span>2000s Nostalgia</span>
+        </button>
+        <button class="nav-item" data-collection="old-retro-eng">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M12 18V6l8-2v12"/><circle cx="9" cy="18" r="3"/></svg>
+          <span>English Retro</span>
+        </button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label-row">
+          <span class="nav-label">Playlists</span>
+          <button id="newPlaylistSidebarBtn" class="mini-add-btn" title="Create new playlist">
+            <svg viewBox="0 0 24 24" class="sf-ico-xs"><path d="M12 5v14M5 12h14"/></svg>
+            New
+          </button>
+        </div>
+        <div id="myPlaylistsNav" class="my-playlists-nav"></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <label class="glass-pill-btn btn-block file-upload-btn">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+          <span>Open Local Audio</span>
+          <input type="file" id="localFilesInput" accept="audio/*" multiple hidden />
+        </label>
+      </div>
+    </aside>
+
+    <!-- Main Scrollable Canvas -->
+    <main class="main-area">
+      <!-- iOS 27.2 Floating Glass Top Bar -->
+      <header class="top-header">
+        <div class="top-row">
+          <button id="openDrawerBtn" class="menu-pill-btn menu-btn" aria-label="Open menu">
+            <svg viewBox="0 0 24 24" class="sf-ico"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+            <span>Menu</span>
+          </button>
+
+          <div class="brand mobile-brand">
+            <img src="icon.svg" alt="JD Player Logo" class="brand-logo sm" />
+            <span class="mobile-brand-name">JD Player</span>
+          </div>
+
+          <div class="search-wrap" id="searchWrap">
+            <form id="searchForm" class="search-box liquid-glass-subtle">
+              <svg viewBox="0 0 24 24" class="sf-ico search-icon" aria-hidden="true">
+                <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>
+              </svg>
+              <input
+                type="search"
+                id="searchInput"
+                placeholder="Artists, Songs, Old Classics..."
+                autocomplete="off"
+              />
+              <button
+                type="button"
+                id="searchClearBtn"
+                class="search-clear-btn hidden"
+                title="Clear search"
+                aria-label="Clear search"
+              >
+                <svg viewBox="0 0 24 24" class="sf-ico-xs" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+              </button>
+              <button type="submit" class="btn-capsule search-submit-btn">Search</button>
+            </form>
+            <div id="searchSuggestions" class="search-suggestions liquid-glass hidden" role="listbox" aria-label="Search suggestions"></div>
+          </div>
+
+          <div class="header-actions">
+            <span id="networkBadge" class="network-pill hidden">Offline</span>
+            <select id="qualitySelect" class="quality-select liquid-glass-subtle" title="Audio stream quality" aria-label="Stream quality">
+              <option value="320kbps" selected>Lossless 320k</option>
+              <option value="160kbps">High 160k</option>
+              <option value="96kbps">Saver 96k</option>
+            </select>
+
+            <button id="installAppBtn" class="btn-install-ios" title="Install JD Player on iPhone, Phone, Tablet or Laptop">
+              <svg viewBox="0 0 24 24" class="sf-ico-xs"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 19h14"/></svg>
+              <span>Get App</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- iOS Horizontal Segmented Category Pills (Phone, iPhone, Tablet) -->
+        <div class="mobile-era-strip" id="mobileEraStrip" aria-label="Quick categories">
+          <button class="era-pill active" data-collection="discover">Listen Now</button>
+          <button class="era-pill" data-collection="offline">Downloaded</button>
+          <button class="era-pill" data-collection="liked">Favorites</button>
+          <button class="era-pill" data-collection="latest-hindi">Latest Hindi</button>
+          <button class="era-pill" data-collection="latest-punjabi">Punjabi</button>
+          <button class="era-pill" data-collection="old-90s">90s Gold</button>
+          <button class="era-pill" data-collection="old-kishore">Kishore &amp; Rafi</button>
+          <button class="era-pill" data-collection="old-2000s">2000s</button>
+          <button class="era-pill" data-collection="latest-english">Global Pop</button>
+        </div>
+      </header>
+
+      <!-- Editorial Apple-Style Spatial Hero -->
+      <section class="hero-card">
+        <div class="hero-shimmer" aria-hidden="true"></div>
+        <div class="hero-text">
+          <span class="hero-tag" id="sectionTag">2026 HINDI HITS</span>
+          <h2 id="sectionTitle">Latest 2026 &amp; Hit Hindi Songs</h2>
+          <p id="sectionSubtitle">Brand-new 2026 Hindi releases and biggest Bollywood hits &mdash; zero ads.</p>
+        </div>
+        <div class="hero-actions">
+          <button id="playAllBtn" class="btn-apple-primary">
+            <svg viewBox="0 0 24 24" class="sf-ico-fill"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            <span>Play</span>
+          </button>
+          <button id="shuffleAllBtn" class="btn-apple-glass">
+            <svg viewBox="0 0 24 24" class="sf-ico"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+            <span>Shuffle</span>
+          </button>
+          <button id="saveAllOfflineBtn" class="btn-apple-glass hidden">
+            <svg viewBox="0 0 24 24" class="sf-ico"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+            <span>Save All Offline</span>
+          </button>
+          <button id="deletePlaylistBtn" class="btn-apple-danger hidden">
+            <svg viewBox="0 0 24 24" class="sf-ico"><path d="M3 6h18M8 6V4h8v2m-1 0v14a2 2 0 01-2 2H9a2 2 0 01-2-2V6"/></svg>
+            <span>Delete</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Quick Artist / Mood Pills -->
+      <section class="quick-chips" aria-label="Quick searches">
+        <button class="chip" data-query="latest hindi songs 2025">Latest 2025</button>
+        <button class="chip" data-query="arijit singh hits">Arijit Singh</button>
+        <button class="chip" data-query="kishore kumar evergreen">Kishore Kumar</button>
+        <button class="chip" data-query="90s bollywood hits">90s Romance</button>
+        <button class="chip" data-query="mohammed rafi old songs">Mohammed Rafi</button>
+        <button class="chip" data-query="diljit dosanjh">Diljit Dosanjh</button>
+        <button class="chip" data-query="the weeknd">The Weeknd</button>
+        <button class="chip" data-query="lofi chill beats">Lo-Fi Chill</button>
+      </section>
+
+      <!-- Curated Playlists Grid -->
+      <section id="playlistsSection" class="playlists-section hidden">
+        <div class="section-head">
+          <h3>Featured Playlists</h3>
+        </div>
+        <div id="playlistsGrid" class="playlists-grid"></div>
+      </section>
+
+      <!-- Offline Device Storage Size & Cleanup Card -->
+      <section id="offlineStorageCard" class="offline-storage-card liquid-glass-subtle hidden" aria-label="Device offline storage">
+        <div class="storage-info">
+          <div class="storage-title-row">
+            <strong>Device Offline Storage</strong>
+            <span id="offlinePersistBadge" class="storage-badge">Local Device</span>
+          </div>
+          <p id="offlineStorageText" class="storage-sub">0 songs &bull; 0 B stored on device</p>
+        </div>
+        <div class="storage-actions">
+          <button id="exportAllOfflineBtn" class="btn-apple-glass" type="button">Save to Device Files</button>
+          <button id="clearAllOfflineBtn" class="btn-apple-danger" type="button">Clear All</button>
+        </div>
+      </section>
+
+      <!-- Clean Hairline Songs List -->
+      <section class="tracks-section">
+        <div class="section-head">
+          <h3 id="tracksHeading">Songs</h3>
+          <span class="meta-text" id="tracksCountText">Loading songs...</span>
+        </div>
+        <div id="tracksList" class="tracks-list"></div>
+        <div id="loadMoreWrap" class="load-more-wrap hidden">
+          <button id="loadMoreBtn" class="btn-apple-glass" type="button">Load More 2026 Hindi Songs</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- iOS 27.2 Floating Liquid Glass Mini-Player Capsule -->
+  <div class="player-dock-outer">
+    <footer class="player-bar liquid-glass" aria-label="Now Playing Controls">
+      <div id="playerTrackTap" class="player-track" title="Tap to open Now Playing">
+        <img id="playerArt" class="player-art" alt="Album cover" src="icon.svg" />
+        <div class="player-meta">
+          <div id="playerTitle" class="player-title">Not Playing</div>
+          <div id="playerArtist" class="player-artist">JD Player</div>
+        </div>
+        <button id="playerLikeBtn" class="icon-btn" title="Favorite" aria-label="Like current song">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M12 21s-7-4.5-9-9.2C1.4 8 3.8 4.5 7.5 4.5c2.1 0 3.7 1.1 4.5 2.5.8-1.4 2.4-2.5 4.5-2.5 3.7 0 6.1 3.5 4.5 7.3C19 16.5 12 21 12 21z"/></svg>
+        </button>
+        <button id="playerPlaylistBtn" class="icon-btn hide-xs" title="Add to Playlist" aria-label="Add to playlist">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button id="playerOfflineBtn" class="icon-btn hide-xs" title="Download Offline" aria-label="Save offline">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+        </button>
+      </div>
+
+      <div class="player-center">
+        <div class="player-buttons">
+          <button id="shuffleBtn" class="icon-btn hide-xs" title="Shuffle" aria-label="Shuffle">
+            <svg viewBox="0 0 24 24" class="sf-ico"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+          </button>
+          <button id="prevBtn" class="icon-btn" title="Previous" aria-label="Previous">
+            <svg viewBox="0 0 24 24" class="sf-ico-fill"><polygon points="19 20 9 12 19 4 19 20"/><rect x="5" y="5" width="2.5" height="14" rx="1"/></svg>
+          </button>
+          <button id="playPauseBtn" class="play-circle" title="Play / Pause" aria-label="Play or Pause">
+            <svg viewBox="0 0 24 24" class="sf-ico-fill"><polygon points="7 4 20 12 7 20 7 4"/></svg>
+          </button>
+          <button id="nextBtn" class="icon-btn" title="Next" aria-label="Next">
+            <svg viewBox="0 0 24 24" class="sf-ico-fill"><polygon points="5 4 15 12 5 20 5 4"/><rect x="16.5" y="5" width="2.5" height="14" rx="1"/></svg>
+          </button>
+          <button id="repeatBtn" class="icon-btn hide-xs" title="Repeat" aria-label="Repeat">
+            <svg viewBox="0 0 24 24" class="sf-ico"><path d="M17 2l4 4-4 4M3 11V9a4 4 0 014-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 01-4 4H3"/></svg>
+          </button>
+        </div>
+        <div class="player-seek">
+          <span id="currentTimeText">0:00</span>
+          <input type="range" id="seekSlider" min="0" max="1000" value="0" aria-label="Seek position" />
+          <span id="durationTimeText">0:00</span>
+        </div>
+      </div>
+
+      <div class="player-right">
+        <button id="miniQueueBtn" class="icon-btn" title="Up Next Queue" aria-label="Open Up Next Queue">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+        </button>
+        <button id="muteBtn" class="icon-btn" title="Mute / Unmute" aria-label="Mute">
+          <svg viewBox="0 0 24 24" class="sf-ico"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/></svg>
+        </button>
+        <input type="range" id="volumeSlider" min="0" max="100" value="85" aria-label="Volume" />
+        <button id="expandPlayerBtn" class="icon-btn" title="Open Full-Screen Now Playing" aria-label="Expand player">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- iOS 27.2 Floating Mobile Bottom Tab Bar (Phone & Tablet) -->
+  <nav class="mobile-tab-bar" aria-label="Quick mobile navigation">
+    <button class="tab-bar-btn active" data-collection="discover">
+      <svg viewBox="0 0 24 24" class="sf-ico"><circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+      <span>Listen Now</span>
+    </button>
+    <button class="tab-bar-btn" data-collection="liked">
+      <svg viewBox="0 0 24 24" class="sf-ico"><path d="M12 21s-7-4.5-9-9.2C1.4 8 3.8 4.5 7.5 4.5c2.1 0 3.7 1.1 4.5 2.5.8-1.4 2.4-2.5 4.5-2.5 3.7 0 6.1 3.5 4.5 7.3C19 16.5 12 21 12 21z"/></svg>
+      <span>Favorites</span>
+    </button>
+    <button class="tab-bar-btn" data-collection="offline">
+      <svg viewBox="0 0 24 24" class="sf-ico"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+      <span>Offline</span>
+    </button>
+    <button id="tabSearchBtn" class="tab-bar-btn" type="button">
+      <svg viewBox="0 0 24 24" class="sf-ico"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <span>Search</span>
+    </button>
+    <button id="tabMenuBtn" class="tab-bar-btn" type="button">
+      <svg viewBox="0 0 24 24" class="sf-ico"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      <span>Menu</span>
+    </button>
+  </nav>
+
+  <!-- iOS 27.2 Full-Screen Now Playing Sheet -->
+  <div id="mobilePlayerSheet" class="mobile-sheet hidden" role="dialog" aria-modal="true" aria-label="Now Playing">
+    <div class="sheet-backdrop-wrap" aria-hidden="true">
+      <img id="sheetBackdropImg" class="sheet-backdrop-img" src="icon.svg" alt="" />
+      <div class="sheet-backdrop-vignette"></div>
+    </div>
+
+    <div class="sheet-content">
+      <div class="ios-grabber" aria-hidden="true"></div>
+
+      <div class="sheet-head">
+        <button id="closeSheetBtn" class="glass-circle-btn" aria-label="Minimize player">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="sheet-mode-pills" role="tablist" aria-label="Now Playing View">
+          <button class="sheet-tab-btn active" data-sheettab="art" role="tab" aria-selected="true">Cover</button>
+          <button class="sheet-tab-btn" data-sheettab="lyrics" role="tab" aria-selected="false">Lyrics</button>
+          <button class="sheet-tab-btn" data-sheettab="queue" role="tab" aria-selected="false">Up Next</button>
+        </div>
+        <div class="sheet-head-actions">
+          <button id="sheetPlaylistBtn" class="glass-circle-btn" aria-label="Save to playlist">
+            <svg viewBox="0 0 24 24" class="sf-ico"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <button id="sheetOfflineBtn" class="glass-circle-btn" aria-label="Save offline">
+            <svg viewBox="0 0 24 24" class="sf-ico"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+          </button>
+          <button id="sheetLikeBtn" class="glass-circle-btn" aria-label="Like song">
+            <svg viewBox="0 0 24 24" class="sf-ico"><path d="M12 21s-7-4.5-9-9.2C1.4 8 3.8 4.5 7.5 4.5c2.1 0 3.7 1.1 4.5 2.5.8-1.4 2.4-2.5 4.5-2.5 3.7 0 6.1 3.5 4.5 7.3C19 16.5 12 21 12 21z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="sheetArtWrap" class="sheet-art-wrap">
+        <img id="sheetArt" class="sheet-art" src="icon.svg" alt="Album artwork" />
+      </div>
+
+      <!-- Live Synced Lyrics Panel -->
+      <div id="sheetLyricsPanel" class="sheet-subpanel hidden" aria-label="Song lyrics">
+        <div id="lyricsStatusText" class="lyrics-status">Tap Play to load lyrics</div>
+        <div id="lyricsScrollBox" class="lyrics-scroll"></div>
+      </div>
+
+      <!-- Up Next Queue Panel -->
+      <div id="sheetQueuePanel" class="sheet-subpanel hidden" aria-label="Up Next Queue">
+        <div class="queue-panel-head">
+          <span id="queueSummaryText" class="queue-summary">Up Next</span>
+          <button id="clearQueueBtn" class="queue-clear-btn" type="button">Clear Upcoming</button>
+        </div>
+        <div id="queueListBox" class="queue-scroll"></div>
+      </div>
+
+      <div class="sheet-bottom-dock">
+        <div class="sheet-meta">
+          <h2 id="sheetTitle">Select a song</h2>
+          <p id="sheetArtist">JD Player</p>
+        </div>
+
+        <div class="sheet-seek">
+          <input type="range" id="sheetSeekSlider" min="0" max="1000" value="0" aria-label="Seek position" />
+          <div class="sheet-times">
+            <span id="sheetCurrentTime">0:00</span>
+            <span id="sheetDurationTime">0:00</span>
+          </div>
+        </div>
+
+        <div class="sheet-controls">
+          <button id="sheetShuffleBtn" class="icon-btn" aria-label="Shuffle">
+            <svg viewBox="0 0 24 24" class="sf-ico"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+          </button>
+          <button id="sheetPrevBtn" class="icon-btn big-ico" aria-label="Previous">
+            <svg viewBox="0 0 24 24" class="sf-ico-fill"><polygon points="19 20 9 12 19 4 19 20"/><rect x="5" y="5" width="2.5" height="14" rx="1"/></svg>
+          </button>
+          <button id="sheetPlayPauseBtn" class="play-circle big-play" aria-label="Play or Pause">
+            <svg viewBox="0 0 24 24" class="sf-ico-fill"><polygon points="7 4 20 12 7 20 7 4"/></svg>
+          </button>
+          <button id="sheetNextBtn" class="icon-btn big-ico" aria-label="Next">
+            <svg viewBox="0 0 24 24" class="sf-ico-fill"><polygon points="5 4 15 12 5 20 5 4"/><rect x="16.5" y="5" width="2.5" height="14" rx="1"/></svg>
+          </button>
+          <button id="sheetRepeatBtn" class="icon-btn" aria-label="Repeat">
+            <svg viewBox="0 0 24 24" class="sf-ico"><path d="M17 2l4 4-4 4M3 11V9a4 4 0 014-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 01-4 4H3"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- iOS Liquid Glass Create / Save to Playlist Modal -->
+  <div id="playlistModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="playlistModalTitle">
+    <div class="modal-card liquid-glass">
+      <div class="modal-head">
+        <h3 id="playlistModalTitle">Add to Playlist</h3>
+        <button id="closePlaylistModalBtn" class="glass-circle-btn" aria-label="Close">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="playlistModalSongLabel" class="modal-song-preview hidden"></div>
+      <form id="createPlaylistForm" class="playlist-create-row">
+        <input
+          type="text"
+          id="newPlaylistNameInput"
+          maxlength="40"
+          placeholder="New playlist name..."
+          autocomplete="off"
+        />
+        <button type="submit" class="btn-apple-primary" id="createAndSaveBtn">Create &amp; Add</button>
+      </form>
+      <div id="playlistCheckList" class="playlist-checklist"></div>
+      <div class="modal-foot">
+        <button id="donePlaylistModalBtn" class="btn-apple-glass btn-block">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- iOS Install Modal -->
+  <div id="installModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="installModalTitle">
+    <div class="modal-card liquid-glass">
+      <div class="modal-head">
+        <div class="brand">
+          <img src="icon.svg" alt="" class="brand-logo sm" />
+          <h3 id="installModalTitle">Install JD Player</h3>
+        </div>
+        <button id="closeInstallModalBtn" class="glass-circle-btn" aria-label="Close">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="installModalBody" class="modal-body"></div>
+      <div class="modal-foot">
+        <button id="installModalOkBtn" class="btn-apple-primary btn-block">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastPill" class="toast-pill hidden" role="status" aria-live="polite"></div>
+  <audio id="audioEl" preload="auto"></audio>
+  <script src="player.js"></script>
+</body>
+</html>
