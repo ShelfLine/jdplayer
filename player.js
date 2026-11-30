@@ -213,7 +213,6 @@ const el = {
   searchSuggestions: document.getElementById("searchSuggestions"),
   themeSelect: document.getElementById("themeSelect"),
   qualitySelect: document.getElementById("qualitySelect"),
-  localFilesInput: document.getElementById("localFilesInput"),
 
   sectionTag: document.getElementById("sectionTag"),
   sectionTitle: document.getElementById("sectionTitle"),
@@ -1146,10 +1145,6 @@ function restorePlaybackState() {
   el.audio.volume = state.muted ? 0 : state.volume;
   updateMediaSession(restoredTrack);
   playbackStateReady = true;
-
-  if (saved.wasPlaying && src) {
-    el.audio.play().catch(() => {});
-  }
 }
 
 async function upgradeRestoredTrackToOffline() {
@@ -2917,9 +2912,6 @@ async function init() {
       playFromList(Math.floor(Math.random() * state.tracks.length));
     }
   });
-
-  // Local MP3 upload
-  el.localFilesInput.addEventListener("change", (e) => handleLocalFiles(e.target.files));
 
   // Player controls
   el.playPauseBtn.addEventListener("click", togglePlayPause);
