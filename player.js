@@ -398,35 +398,116 @@ function normalizeSaavnSong(raw) {
 /* API Fetching (Saavn catalog + Audius fallback)                             */
 /* -------------------------------------------------------------------------- */
 
-async function fetchSaavnJson(path, externalSignal = undefined) {
-  for (let attempt = 0; attempt < SAAVN_MIRRORS.length; attempt++) {
-    const idx = (preferredMirrorIdx + attempt) % SAAVN_MIRRORS.length;
-    const base = SAAVN_MIRRORS[idx];
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 6500);
-    const onExternalAbort = () => ctrl.abort();
-    if (externalSignal) {
-      if (externalSignal.aborted) {
-        clearTimeout(timer);
-        throw new DOMException("Aborted", "AbortError");
-      }
-      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
-    }
+const apiMemoryCache = new Map();
+const API_CACHE_TTL_MS = 5 * 60 * 1000;
+const COLLECTION_CACHE_KEY = "jd_player_col_cache_v1";
 
-    try {
-      const res = await fetch(`${base}${path}`, { signal: ctrl.signal });
-      if (res.ok) {
-        preferredMirrorIdx = idx;
-        return await res.json();
-      }
-    } catch (err) {
-      if (externalSignal?.aborted) throw err;
-    } finally {
-      clearTimeout(timer);
-      if (externalSignal) externalSignal.removeEventListener("abort", onExternalAbort);
+function getCachedCollection(key) {
+  try {
+    const store = JSON.parse(localStorage.getItem(COLLECTION_CACHE_KEY) || "{}");
+    const entry = store?.[key];
+    if (entry && Array.isArray(entry.songs) && entry.songs.length > 0) {
+      return entry;
     }
+  } catch {
+    // Ignore storage read errors
   }
   return null;
+}
+
+function saveCachedCollection(key, songs, playlists) {
+  if (!key || !Array.isArray(songs) || songs.length === 0) return;
+  try {
+    const store = JSON.parse(localStorage.getItem(COLLECTION_CACHE_KEY) || "{}");
+    store[key] = {
+      songs: songs.slice(0, 25),
+      playlists: Array.isArray(playlists) ? playlists.slice(0, 6) : [],
+      cachedAt: Date.now()
+    };
+    const keys = Object.keys(store);
+    if (keys.length > 8) {
+      keys.sort((a, b) => (store[a]?.cachedAt || 0) - (store[b]?.cachedAt || 0));
+      while (keys.length > 8) {
+        delete store[keys.shift()];
+      }
+    }
+    localStorage.setItem(COLLECTION_CACHE_KEY, JSON.stringify(store));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+async function fetchSaavnJson(path, externalSignal = undefined) {
+  const cached = apiMemoryCache.get(path);
+  if (cached && Date.now() - cached.ts < API_CACHE_TTL_MS) {
+    return cached.data;
+  }
+
+  if (externalSignal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
+
+  const controllers = [];
+  let hedgeTimer = null;
+  const onExternalAbort = () => {
+    clearTimeout(hedgeTimer);
+    controllers.forEach((c) => c.abort());
+  };
+  if (externalSignal) {
+    externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+  }
+
+  const queryMirror = (idx) => {
+    const base = SAAVN_MIRRORS[idx];
+    const ctrl = new AbortController();
+    controllers.push(ctrl);
+    const timeout = setTimeout(() => ctrl.abort(), 3200);
+    return fetch(`${base}${path}`, { signal: ctrl.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        return { idx, json };
+      })
+      .finally(() => clearTimeout(timeout));
+  };
+
+  try {
+    const firstIdx = preferredMirrorIdx;
+    const secondIdx = (preferredMirrorIdx + 1) % SAAVN_MIRRORS.length;
+    const tasks = [queryMirror(firstIdx)];
+
+    if (SAAVN_MIRRORS.length > 1) {
+      const hedged = new Promise((resolve, reject) => {
+        hedgeTimer = setTimeout(() => {
+          if (externalSignal?.aborted) {
+            reject(new DOMException("Aborted", "AbortError"));
+            return;
+          }
+          queryMirror(secondIdx).then(resolve, reject);
+        }, 850);
+      });
+      tasks.push(hedged);
+    }
+
+    const winner = await Promise.any(tasks);
+    clearTimeout(hedgeTimer);
+    controllers.forEach((c) => c.abort());
+    preferredMirrorIdx = winner.idx;
+    if (apiMemoryCache.size > 80) {
+      const firstKey = apiMemoryCache.keys().next().value;
+      if (firstKey) apiMemoryCache.delete(firstKey);
+    }
+    apiMemoryCache.set(path, { ts: Date.now(), data: winner.json });
+    return winner.json;
+  } catch (err) {
+    if (externalSignal?.aborted) {
+      throw new DOMException("Aborted", "AbortError");
+    }
+    return null;
+  } finally {
+    clearTimeout(hedgeTimer);
+    if (externalSignal) externalSignal.removeEventListener("abort", onExternalAbort);
+  }
 }
 
 async function fetchSongsQuery(query, limit = 25, signal = undefined, page = 1) {
@@ -476,9 +557,9 @@ async function fetchSongsQuery(query, limit = 25, signal = undefined, page = 1) 
   return [];
 }
 
-async function fetchPlaylistsQuery(query, limit = 6) {
+async function fetchPlaylistsQuery(query, limit = 6, signal = undefined) {
   try {
-    const json = await fetchSaavnJson(`/search/playlists?query=${encodeURIComponent(query)}&limit=${limit}`);
+    const json = await fetchSaavnJson(`/search/playlists?query=${encodeURIComponent(query)}&limit=${limit}`, signal);
     return (json?.data?.results || []).map((p) => ({
       id: p.id,
       name: decodeEntities(p.name || "Playlist"),
@@ -529,10 +610,15 @@ const feedState = {
   loadingMore: false,
   exhausted: false,
   emptyRounds: 0,
-  token: 0
+  token: 0,
+  abortCtrl: null
 };
 
 function resetFeedState(opts = {}) {
+  if (feedState.abortCtrl) {
+    feedState.abortCtrl.abort();
+    feedState.abortCtrl = null;
+  }
   feedState.token += 1;
   feedState.activeKey = opts.activeKey || state.activeCollection;
   feedState.mode = opts.mode || "static";
@@ -544,6 +630,7 @@ function resetFeedState(opts = {}) {
   feedState.loadingMore = false;
   feedState.exhausted = Boolean(opts.exhausted);
   feedState.emptyRounds = 0;
+  feedState.abortCtrl = opts.abortCtrl || null;
   updateLoadMoreUi();
 }
 
@@ -690,6 +777,7 @@ async function loadCollection(key, opts = {}) {
   const isHindiFeed = key === "discover" || key.startsWith("mood-");
   const initialCount = key === "discover" ? 3 : col.queries.length;
   const initialQueries = col.queries.slice(0, initialCount);
+  const ctrl = new AbortController();
 
   resetFeedState({
     activeKey: key,
@@ -697,22 +785,66 @@ async function loadCollection(key, opts = {}) {
     queries: col.queries,
     queryIdx: initialCount >= col.queries.length ? 0 : initialCount,
     page: initialCount >= col.queries.length ? 2 : 1,
-    hindiOnly: isHindiFeed
+    hindiOnly: isHindiFeed,
+    abortCtrl: ctrl
   });
   const myToken = feedState.token;
 
   el.sectionTag.textContent = col.tag;
   el.sectionTitle.textContent = col.title;
   el.sectionSubtitle.textContent = col.subtitle;
-  el.tracksCountText.textContent = "Loading songs...";
-  el.tracksList.innerHTML = `<div class="empty-msg">Loading ${escapeHtml(col.title)}...</div>`;
 
-  const [songArrays, playlists] = await Promise.all([
-    Promise.all(initialQueries.map((q) => fetchSongsQuery(q, 25, undefined, 1))),
-    fetchPlaylistsQuery(col.playlistQuery, 6)
-  ]);
+  const cached = getCachedCollection(key);
+  if (cached) {
+    cached.songs.forEach((s) => feedState.seenIds.add(s.id));
+    renderPlaylists(cached.playlists || []);
+    setDisplayedTracks([...cached.songs]);
+    el.tracksCountText.textContent = `${cached.songs.length} songs • Updating...`;
+    updateLoadMoreUi();
+  } else {
+    el.tracksCountText.textContent = "Loading songs...";
+    el.tracksList.innerHTML = `<div class="empty-msg">Loading ${escapeHtml(col.title)}...</div>`;
+  }
+
+  let hasRenderedAny = Boolean(cached);
+  let latestPlaylists = cached?.playlists || [];
+
+  fetchPlaylistsQuery(col.playlistQuery, 6, ctrl.signal)
+    .then((playlists) => {
+      if (feedState.token !== myToken) return;
+      if (playlists.length > 0 || !hasRenderedAny) {
+        latestPlaylists = playlists;
+        renderPlaylists(playlists);
+      }
+    })
+    .catch(() => {});
+
+  const songPromises = initialQueries.map((q) =>
+    fetchSongsQuery(q, 25, ctrl.signal, 1).catch(() => [])
+  );
+
+  // Render first non-empty batch immediately if cold cache so user doesn't wait for all queries
+  if (!cached && songPromises.length > 0) {
+    songPromises.forEach((p) => {
+      p.then((firstBatch) => {
+        if (feedState.token !== myToken || hasRenderedAny || !Array.isArray(firstBatch) || firstBatch.length === 0) return;
+        const quickSongs = interleaveUnique([firstBatch], new Set(), isHindiFeed);
+        const displayQuick = quickSongs.length > 0 ? quickSongs : firstBatch;
+        if (key === "discover" || key.startsWith("latest-")) {
+          displayQuick.sort((a, b) => scoreReleaseYear(b.year) - scoreReleaseYear(a.year));
+        }
+        hasRenderedAny = true;
+        setDisplayedTracks(displayQuick);
+        el.tracksCountText.textContent = `${displayQuick.length} songs • Loading more...`;
+        updateLoadMoreUi();
+      }).catch(() => {});
+    });
+  }
+
+  const songArrays = await Promise.all(songPromises);
   if (feedState.token !== myToken) return;
 
+  feedState.seenIds.clear();
   let finalSongs = interleaveUnique(songArrays, feedState.seenIds, isHindiFeed);
   if (isHindiFeed && finalSongs.length === 0) {
     feedState.seenIds.clear();
@@ -723,9 +855,11 @@ async function loadCollection(key, opts = {}) {
     finalSongs.sort((a, b) => scoreReleaseYear(b.year) - scoreReleaseYear(a.year));
   }
 
-  renderPlaylists(playlists);
-  setDisplayedTracks(finalSongs);
-  el.tracksCountText.textContent = `${finalSongs.length} songs • Scroll for more`;
+  if (finalSongs.length > 0 || !cached) {
+    setDisplayedTracks(finalSongs);
+    saveCachedCollection(key, finalSongs, latestPlaylists);
+  }
+  el.tracksCountText.textContent = `${state.tracks.length} songs • Scroll for more`;
   updateLoadMoreUi();
 }
 
@@ -753,24 +887,29 @@ async function performSearch(query, opts = {}) {
   el.tracksCountText.textContent = "Searching...";
   el.tracksList.innerHTML = `<div class="empty-msg">Searching for "${escapeHtml(clean)}"...</div>`;
 
+  const ctrl = new AbortController();
   resetFeedState({
     activeKey: state.activeCollection,
     mode: "search",
     queries: [clean],
     queryIdx: 0,
     page: 2,
-    hindiOnly: false
+    hindiOnly: false,
+    abortCtrl: ctrl
   });
   const myToken = feedState.token;
 
-  const [songs, playlists] = await Promise.all([
-    fetchSongsQuery(clean, 25, undefined, 1),
-    fetchPlaylistsQuery(clean, 5)
-  ]);
+  fetchPlaylistsQuery(clean, 5, ctrl.signal)
+    .then((playlists) => {
+      if (feedState.token !== myToken) return;
+      renderPlaylists(playlists);
+    })
+    .catch(() => {});
+
+  const songs = await fetchSongsQuery(clean, 25, ctrl.signal, 1).catch(() => []);
   if (feedState.token !== myToken) return;
 
   const unique = interleaveUnique([songs], feedState.seenIds, false);
-  renderPlaylists(playlists);
   setDisplayedTracks(unique);
   if (unique.length >= 15) {
     el.tracksCountText.textContent = `${unique.length} songs • Scroll for more`;

@@ -1,4 +1,4 @@
-const CACHE_NAME = "jd-player-shell-v27";
+const CACHE_NAME = "jd-player-shell-v28";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -35,13 +35,24 @@ self.addEventListener("fetch", (event) => {
   // Only cache same-origin app shell; stream audio and API requests directly from network
   if (url.origin !== self.location.origin) return;
 
+  // Stale-while-revalidate: render cached shell instantaneously, refresh in background
   event.respondWith(
-    fetch(req)
-      .then((res) => {
-        const clone = res.clone();
-        caches.open(CACHE_NAME).then((c) => c.put(req, clone)).catch(() => {});
-        return res;
-      })
-      .catch(() => caches.match(req))
+    caches.open(CACHE_NAME).then(async (cache) => {
+      const cached = await cache.match(req);
+      const networkPromise = fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            cache.put(req, res.clone()).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => null);
+
+      if (cached) {
+        event.waitUntil(networkPromise);
+        return cached;
+      }
+      return (await networkPromise) || Response.error();
+    })
   );
 });
