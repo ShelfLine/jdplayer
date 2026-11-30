@@ -3,11 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b0b0f" />
+  <meta name="theme-color" content="#f4f5f8" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="JD Player" />
-  <title>JD Player — iOS Spatial Music</title>
+  <title>JD Player — Spatial Music</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="manifest" href="manifest.json" />
@@ -206,6 +209,13 @@
 
           <div class="header-actions">
             <span id="networkBadge" class="network-pill hidden">Offline</span>
+            <select id="themeSelect" class="quality-select liquid-glass-subtle" title="App theme" aria-label="App theme">
+              <option value="studio" selected>Studio White</option>
+              <option value="velvet">Velvet Rose</option>
+              <option value="emerald">Emerald</option>
+              <option value="ocean">Ocean Blue</option>
+              <option value="violet">Electric Violet</option>
+            </select>
             <select id="qualitySelect" class="quality-select liquid-glass-subtle" title="Audio stream quality" aria-label="Stream quality">
               <option value="320kbps" selected>Lossless 320k</option>
               <option value="160kbps">High 160k</option>
@@ -446,17 +456,17 @@
       </div>
 
       <div class="sheet-bottom-dock">
-        <div class="sheet-meta">
-          <h2 id="sheetTitle">Select a song</h2>
-          <p id="sheetArtist">JD Player</p>
-        </div>
-
         <div class="sheet-seek">
-          <input type="range" id="sheetSeekSlider" min="0" max="1000" value="0" aria-label="Seek position" />
           <div class="sheet-times">
             <span id="sheetCurrentTime">0:00</span>
             <span id="sheetDurationTime">0:00</span>
           </div>
+          <input type="range" id="sheetSeekSlider" min="0" max="1000" value="0" aria-label="Seek position" />
+        </div>
+
+        <div class="sheet-meta">
+          <h2 id="sheetTitle">Select a song</h2>
+          <p id="sheetArtist">JD Player</p>
         </div>
 
         <div class="sheet-controls">
@@ -476,6 +486,11 @@
             <svg viewBox="0 0 24 24" class="sf-ico"><path d="M17 2l4 4-4 4M3 11V9a4 4 0 014-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 01-4 4H3"/></svg>
           </button>
         </div>
+
+        <button id="sheetLyricsTabTrigger" class="sheet-lyrics-pill" type="button" aria-label="View lyrics">
+          <svg viewBox="0 0 24 24" class="sf-ico-xs"><path d="M18 15l-6-6-6 6"/></svg>
+          <span>LYRICS</span>
+        </button>
       </div>
     </div>
   </div>

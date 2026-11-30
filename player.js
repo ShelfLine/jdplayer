@@ -14,6 +14,7 @@ const PLAYLISTS_STORAGE_KEY = "jd_player_playlists_v1";
 const RECENT_SEARCHES_KEY = "jd_player_recent_searches_v1";
 const DISMISSED_SEARCHES_KEY = "jd_player_dismissed_searches_v1";
 const PLAYBACK_STORAGE_KEY = "jd_player_playback_v1";
+const THEME_STORAGE_KEY = "jd_player_theme_v2";
 const OFFLINE_DB_NAME = "jd_player_offline_db";
 const OFFLINE_STORE = "songs";
 
@@ -210,6 +211,7 @@ const el = {
   searchInput: document.getElementById("searchInput"),
   searchClearBtn: document.getElementById("searchClearBtn"),
   searchSuggestions: document.getElementById("searchSuggestions"),
+  themeSelect: document.getElementById("themeSelect"),
   qualitySelect: document.getElementById("qualitySelect"),
   localFilesInput: document.getElementById("localFilesInput"),
 
@@ -301,6 +303,7 @@ const el = {
   sheetPlayPauseBtn: document.getElementById("sheetPlayPauseBtn"),
   sheetNextBtn: document.getElementById("sheetNextBtn"),
   sheetRepeatBtn: document.getElementById("sheetRepeatBtn"),
+  sheetLyricsTabTrigger: document.getElementById("sheetLyricsTabTrigger"),
 
   installAppBtn: document.getElementById("installAppBtn"),
   installModal: document.getElementById("installModal"),
@@ -836,7 +839,7 @@ function createTrackRowElement(track, idx) {
       ${!track.localUrl ? `<button class="icon-btn off-btn ${isOffline ? "offline-saved" : ""} ${isBusy ? "offline-busy" : ""}" title="${isOffline ? "Saved on device (click to remove)" : "Download song for offline play"}">${isBusy ? "..." : isOffline ? SVG_CHECK : SVG_DOWNLOAD}</button>` : ""}
       <button class="icon-btn like-btn ${isLiked ? "liked" : ""}" title="Like song">${SVG_HEART}</button>
       ${inCustomPl ? `<button class="icon-btn rm-pl-btn" title="Remove from playlist">${SVG_CLOSE}</button>` : ""}
-      <button class="play-row-btn">${isActive && !el.audio.paused ? "Playing" : "Play"}</button>
+      <button class="play-row-btn" aria-label="${isPlayingRow ? "Pause" : "Play"}">${isPlayingRow ? SVG_PAUSE : SVG_PLAY}</button>
     </div>
   `;
 
@@ -887,7 +890,11 @@ function createTrackRowElement(track, idx) {
   });
   row.querySelector(".play-row-btn").addEventListener("click", (e) => {
     e.stopPropagation();
-    playFromList(idx);
+    if (state.currentTrack?.id === track.id && el.audio.src) {
+      togglePlayPause();
+    } else {
+      playFromList(idx);
+    }
   });
   row.addEventListener("click", (e) => {
     if (e.target.closest(".track-actions")) return;
@@ -1029,14 +1036,17 @@ function applyShuffleButtonsUi() {
   el.sheetShuffleBtn.classList.toggle("active", state.shuffle);
 }
 
-async function restorePlaybackState() {
+function restorePlaybackState() {
   let saved = null;
   try {
     saved = JSON.parse(localStorage.getItem(PLAYBACK_STORAGE_KEY) || "null");
   } catch {
     saved = null;
   }
-  if (!saved || typeof saved !== "object") return;
+  if (!saved || typeof saved !== "object") {
+    playbackStateReady = true;
+    return;
+  }
 
   if (["320kbps", "160kbps", "96kbps"].includes(saved.quality)) {
     state.quality = saved.quality;
@@ -1078,7 +1088,10 @@ async function restorePlaybackState() {
   if (!restoredTrack && restoredIndex >= 0 && restoredIndex < restoredQueue.length) {
     restoredTrack = restoredQueue[restoredIndex];
   }
-  if (!restoredTrack) return;
+  if (!restoredTrack) {
+    playbackStateReady = true;
+    return;
+  }
 
   if (restoredQueue.length === 0) {
     restoredQueue.push(restoredTrack);
@@ -1093,17 +1106,12 @@ async function restorePlaybackState() {
     }
   }
 
-  let offlineMedia = null;
-  if (state.offlineIds.has(restoredTrack.id)) {
-    offlineMedia = await getOfflineMediaUrls(restoredTrack.id);
+  const src = pickAudioUrl(restoredTrack.downloadUrls, state.quality);
+  if (!src && !state.offlineIds.has(restoredTrack.id)) {
+    playbackStateReady = true;
+    return;
   }
-  const src = offlineMedia?.audioUrl || pickAudioUrl(restoredTrack.downloadUrls, state.quality);
-  if (!src) return;
 
-  if (state.activeObjectUrl && state.activeObjectUrl !== restoredTrack.localUrl) {
-    URL.revokeObjectURL(state.activeObjectUrl);
-  }
-  state.activeObjectUrl = offlineMedia?.audioUrl || null;
   state.queue = restoredQueue;
   state.currentIndex = restoredIndex;
   state.currentTrack = restoredTrack;
@@ -1112,7 +1120,7 @@ async function restorePlaybackState() {
   el.playerArtist.textContent = restoredTrack.artist;
   el.sheetTitle.textContent = restoredTrack.title;
   el.sheetArtist.textContent = restoredTrack.artist;
-  const artSrc = offlineMedia?.artUrl || restoredTrack.art || "icon.svg";
+  const artSrc = restoredTrack.art || "icon.svg";
   el.playerArt.src = artSrc;
   el.sheetArt.src = artSrc;
   el.sheetBackdropImg.src = artSrc;
@@ -1128,17 +1136,42 @@ async function restorePlaybackState() {
   el.sheetDurationTime.textContent = formatDuration(savedDur);
   if (savedDur > 0) {
     const sliderVal = Math.min(1000, Math.round((savedTime / savedDur) * 1000));
-    el.seekSlider.value = sliderVal;
-    el.sheetSeekSlider.value = sliderVal;
+    syncSeekSliders(sliderVal);
   }
 
   pendingRestoreSeek = savedTime > 0 ? { trackId: restoredTrack.id, time: savedTime } : null;
-  el.audio.src = src;
+  if (src) {
+    el.audio.src = src;
+  }
   el.audio.volume = state.muted ? 0 : state.volume;
   updateMediaSession(restoredTrack);
+  playbackStateReady = true;
 
-  if (saved.wasPlaying) {
+  if (saved.wasPlaying && src) {
     el.audio.play().catch(() => {});
+  }
+}
+
+async function upgradeRestoredTrackToOffline() {
+  const track = state.currentTrack;
+  if (!track || !state.offlineIds.has(track.id)) return;
+  const offlineMedia = await getOfflineMediaUrls(track.id);
+  if (!offlineMedia || state.currentTrack?.id !== track.id) return;
+
+  if (offlineMedia.artUrl) {
+    track.art = offlineMedia.artUrl;
+    el.playerArt.src = offlineMedia.artUrl;
+    el.sheetArt.src = offlineMedia.artUrl;
+    el.sheetBackdropImg.src = offlineMedia.artUrl;
+  }
+  updatePlayerOfflineIcon();
+
+  if (offlineMedia.audioUrl && el.audio.paused) {
+    if (state.activeObjectUrl && state.activeObjectUrl !== track.localUrl) {
+      URL.revokeObjectURL(state.activeObjectUrl);
+    }
+    state.activeObjectUrl = offlineMedia.audioUrl;
+    el.audio.src = offlineMedia.audioUrl;
   }
 }
 
@@ -2285,8 +2318,17 @@ function renderQueuePanel() {
   });
 }
 
+function syncSeekSliders(val) {
+  const pct = `${Math.max(0, Math.min(100, (Number(val) || 0) / 10))}%`;
+  el.seekSlider.value = val;
+  el.sheetSeekSlider.value = val;
+  el.seekSlider.style.setProperty("--seek-pct", pct);
+  el.sheetSeekSlider.style.setProperty("--seek-pct", pct);
+}
+
 function setSheetTab(tab) {
   activeSheetTab = tab;
+  el.mobilePlayerSheet?.setAttribute("data-sheettab", tab);
   document.querySelectorAll(".sheet-tab-btn").forEach((btn) => {
     const active = btn.dataset.sheettab === tab;
     btn.classList.toggle("active", active);
@@ -2295,6 +2337,12 @@ function setSheetTab(tab) {
   el.sheetArtWrap.classList.toggle("hidden", tab !== "art");
   el.sheetLyricsPanel.classList.toggle("hidden", tab !== "lyrics");
   el.sheetQueuePanel.classList.toggle("hidden", tab !== "queue");
+
+  if (el.sheetLyricsTabTrigger) {
+    const isLyrics = tab === "lyrics";
+    el.sheetLyricsTabTrigger.classList.toggle("active", isLyrics);
+    el.sheetLyricsTabTrigger.querySelector("span").textContent = isLyrics ? "PLAYER" : "LYRICS";
+  }
 
   if (tab === "lyrics") {
     loadLyricsForTrack(state.currentTrack);
@@ -2646,16 +2694,48 @@ function handleAppPopState(event) {
 /* Init & Event Listeners                                                     */
 /* -------------------------------------------------------------------------- */
 
+const APP_THEME_COLORS = {
+  studio: "#f4f5f8",
+  velvet: "#09060c",
+  emerald: "#050b09",
+  ocean: "#050912",
+  violet: "#090612"
+};
+
+function applyAppTheme(themeName) {
+  const theme = Object.prototype.hasOwnProperty.call(APP_THEME_COLORS, themeName) ? themeName : "studio";
+  if (theme === "studio") {
+    document.documentElement.removeAttribute("data-theme");
+  } else {
+    document.documentElement.setAttribute("data-theme", theme);
+  }
+  if (el.themeSelect) el.themeSelect.value = theme;
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute("content", APP_THEME_COLORS[theme]);
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 async function init() {
   const initialCollection = navigator.onLine ? "discover" : "offline";
   initHistoryNavigation(initialCollection);
 
+  try {
+    applyAppTheme(localStorage.getItem(THEME_STORAGE_KEY) || "studio");
+  } catch {
+    applyAppTheme("studio");
+  }
+
   loadLikedSongs();
   loadCustomPlaylists();
   applyRepeatButtonsUi();
-  await refreshOfflineLibrary().catch(() => {});
-  await restorePlaybackState().catch(() => {});
-  playbackStateReady = true;
+  restorePlaybackState();
+  refreshOfflineLibrary()
+    .then(() => upgradeRestoredTrackToOffline())
+    .catch(() => {});
   registerServiceWorker();
   updateInstallButtonUi();
   updateNetworkStatusUi();
@@ -2751,6 +2831,9 @@ async function init() {
   document.querySelectorAll(".sheet-tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => setSheetTab(btn.dataset.sheettab));
   });
+  el.sheetLyricsTabTrigger?.addEventListener("click", () => {
+    setSheetTab(activeSheetTab === "lyrics" ? "art" : "lyrics");
+  });
   el.clearQueueBtn.addEventListener("click", () => {
     if (state.currentIndex >= 0 && state.queue.length > state.currentIndex + 1) {
       state.queue = state.queue.slice(0, state.currentIndex + 1);
@@ -2767,6 +2850,7 @@ async function init() {
   el.sheetPrevBtn.addEventListener("click", playPrevTrack);
   el.sheetSeekSlider.addEventListener("input", () => {
     pendingRestoreSeek = null;
+    syncSeekSliders(el.sheetSeekSlider.value);
     if (el.audio.duration) {
       el.audio.currentTime = (Number(el.sheetSeekSlider.value) / 1000) * el.audio.duration;
       savePlaybackState(false);
@@ -2798,6 +2882,11 @@ async function init() {
   // Quick chips
   document.querySelectorAll(".chip").forEach((chip) => {
     chip.addEventListener("click", () => performSearch(chip.dataset.query));
+  });
+
+  // Theme selector
+  el.themeSelect?.addEventListener("change", () => {
+    applyAppTheme(el.themeSelect.value);
   });
 
   // Quality selector
@@ -2873,6 +2962,7 @@ async function init() {
 
   el.seekSlider.addEventListener("input", () => {
     pendingRestoreSeek = null;
+    syncSeekSliders(el.seekSlider.value);
     if (el.audio.duration) {
       el.audio.currentTime = (Number(el.seekSlider.value) / 1000) * el.audio.duration;
       savePlaybackState(false);
@@ -2925,8 +3015,7 @@ async function init() {
     el.sheetDurationTime.textContent = durStr;
     if (dur > 0) {
       const val = Math.round((cur / dur) * 1000);
-      el.seekSlider.value = val;
-      el.sheetSeekSlider.value = val;
+      syncSeekSliders(val);
     }
     syncLyricsHighlight(cur);
     savePlaybackState(false);
