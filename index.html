@@ -554,35 +554,6 @@
     </div>
   </div>
 
-  <!-- App Update Available / Updating Popup -->
-  <div id="updateModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
-    <div class="modal-card liquid-glass update-modal-card">
-      <div class="modal-head">
-        <div class="brand">
-          <img src="icon.svg" alt="" class="brand-logo sm" />
-          <div>
-            <h3 id="updateModalTitle">Update Available</h3>
-            <span id="updateModalTag" class="update-modal-tag">New version ready</span>
-          </div>
-        </div>
-        <button id="closeUpdateModalBtn" class="glass-circle-btn" aria-label="Close">
-          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M18 6L6 18M6 6l12 12"/></svg>
-        </button>
-      </div>
-      <div id="updateModalBody" class="modal-body">
-        A new update of <strong>JD Player</strong> is ready with the latest changes.
-      </div>
-      <div id="updateProgressRow" class="update-progress-row hidden" aria-live="polite">
-        <span class="update-spinner" aria-hidden="true"></span>
-        <span id="updateProgressText">Updating JD Player...</span>
-      </div>
-      <div id="updateModalFoot" class="modal-foot update-modal-foot">
-        <button id="dismissUpdateBtn" class="btn-apple-glass" type="button">Later</button>
-        <button id="applyUpdateBtn" class="btn-apple-primary" type="button">Update</button>
-      </div>
-    </div>
-  </div>
-
   <div id="toastPill" class="toast-pill hidden" role="status" aria-live="polite"></div>
   <audio id="audioEl" preload="auto"></audio>
   <script src="player.js"></script>

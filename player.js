@@ -15,8 +15,6 @@ const RECENT_SEARCHES_KEY = "jd_player_recent_searches_v1";
 const DISMISSED_SEARCHES_KEY = "jd_player_dismissed_searches_v1";
 const PLAYBACK_STORAGE_KEY = "jd_player_playback_v1";
 const THEME_STORAGE_KEY = "jd_player_theme_v3";
-const UPDATE_ACK_KEY = "jd_player_ack_update_v1";
-const SHELL_SIG_KEY = "jd_player_shell_sig_v1";
 const OFFLINE_DB_NAME = "jd_player_offline_db";
 const OFFLINE_STORE = "songs";
 
@@ -70,7 +68,8 @@ const COLLECTIONS = {
       "latest hindi songs 2026",
       "new bollywood songs 2026",
       "hindi trending hits 2026",
-      "bollywood superhit hindi songs",
+      "bollywood new releases 2026",
+      "latest hindi hits 2025",
       "arijit singh 2026 hindi",
       "pritam hindi songs 2026",
       "shreya ghoshal hindi songs 2026",
@@ -81,8 +80,7 @@ const COLLECTIONS = {
       "bollywood romantic 2026",
       "tanishk bagchi hindi 2026",
       "amit trivedi hindi 2026",
-      "sonu nigam hindi 2026",
-      "bollywood dance hits 2026"
+      "sonu nigam hindi 2026"
     ],
     playlistQuery: "latest hindi hits 2026"
   },
@@ -198,7 +196,7 @@ const state = {
   offlineBusyIds: new Set(),
   pendingPlaylistSong: null,
   activeObjectUrl: null,
-  shuffle: false,
+  shuffle: true,
   repeat: "all", // "off" | "all" | "one"
   quality: "320kbps",
   volume: 0.85,
@@ -315,18 +313,7 @@ const el = {
   installModal: document.getElementById("installModal"),
   installModalBody: document.getElementById("installModalBody"),
   closeInstallModalBtn: document.getElementById("closeInstallModalBtn"),
-  installModalOkBtn: document.getElementById("installModalOkBtn"),
-
-  updateModal: document.getElementById("updateModal"),
-  updateModalTitle: document.getElementById("updateModalTitle"),
-  updateModalTag: document.getElementById("updateModalTag"),
-  updateModalBody: document.getElementById("updateModalBody"),
-  updateProgressRow: document.getElementById("updateProgressRow"),
-  updateProgressText: document.getElementById("updateProgressText"),
-  updateModalFoot: document.getElementById("updateModalFoot"),
-  closeUpdateModalBtn: document.getElementById("closeUpdateModalBtn"),
-  dismissUpdateBtn: document.getElementById("dismissUpdateBtn"),
-  applyUpdateBtn: document.getElementById("applyUpdateBtn")
+  installModalOkBtn: document.getElementById("installModalOkBtn")
 };
 
 let deferredInstallPrompt = null;
@@ -418,7 +405,7 @@ function normalizeSaavnSong(raw) {
 
 const apiMemoryCache = new Map();
 const API_CACHE_TTL_MS = 5 * 60 * 1000;
-const COLLECTION_CACHE_KEY = "jd_player_col_cache_v1";
+const COLLECTION_CACHE_KEY = "jd_player_col_cache_v3";
 
 function getCachedCollection(key) {
   try {
@@ -664,12 +651,35 @@ function updateLoadMoreUi() {
   }
 }
 
-function scoreReleaseYear(y) {
-  const n = parseInt(y, 10);
-  if (n >= 2026) return 3;
-  if (n === 2025) return 2;
-  if (n === 2024) return 1;
-  return 0;
+const COMPILATION_ALBUM_RE =
+  /\b(trending|viral|best of|world music day|top \d+|superhit|evergreen|hits of|romantic hits|love songs|jukebox|mashup|unplugged|lofi|lo-fi|rewind|essential|non stop|non-stop|party hits|club hits)\b/i;
+
+function sortLatestHindiFirst(songs) {
+  const getYear = (s) => {
+    const n = parseInt(s?.year, 10);
+    return Number.isFinite(n) && n > 1900 && n <= 2030 ? n : 0;
+  };
+  const getReleasePriority = (s) => {
+    const album = String(s?.album || "");
+    const title = String(s?.title || "");
+    if (COMPILATION_ALBUM_RE.test(album)) return 0;
+    if (/\bfrom\s+["']/i.test(title)) return 2;
+    return 1;
+  };
+  return songs.sort((a, b) => {
+    const hindiA = a?.language === "hindi" ? 1 : 0;
+    const hindiB = b?.language === "hindi" ? 1 : 0;
+    if (hindiB !== hindiA) return hindiB - hindiA;
+
+    const relA = getReleasePriority(a);
+    const relB = getReleasePriority(b);
+    if ((relA === 0) !== (relB === 0)) return relB - relA;
+
+    const yearDiff = getYear(b) - getYear(a);
+    if (yearDiff !== 0) return yearDiff;
+
+    return relB - relA;
+  });
 }
 
 function interleaveUnique(songArrays, seenSet, hindiOnly = false) {
@@ -680,7 +690,16 @@ function interleaveUnique(songArrays, seenSet, hindiOnly = false) {
       const s = arr[i];
       if (!s || seenSet.has(s.id)) continue;
       if (hindiOnly && s.language && s.language !== "hindi") continue;
+      const normTitle = String(s.title || "")
+        .toLowerCase()
+        .replace(/\s*\([^)]*\)\s*/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      const firstArtist = String(s.artist || "").split(",")[0].trim().toLowerCase();
+      const dupKey = normTitle ? `tk:${normTitle}::${firstArtist}` : "";
+      if (dupKey && seenSet.has(dupKey)) continue;
       seenSet.add(s.id);
+      if (dupKey) seenSet.add(dupKey);
       out.push(s);
     }
   }
@@ -721,7 +740,7 @@ async function loadMoreFeedTracks() {
     } else {
       feedState.emptyRounds = 0;
       if (feedState.activeKey === "discover" || feedState.activeKey.startsWith("latest-")) {
-        fresh.sort((a, b) => scoreReleaseYear(b.year) - scoreReleaseYear(a.year));
+        sortLatestHindiFirst(fresh);
       }
       const startIdx = state.tracks.length;
       state.tracks.push(...fresh);
@@ -792,8 +811,8 @@ async function loadCollection(key, opts = {}) {
   }
 
   const col = COLLECTIONS[key] || COLLECTIONS.discover;
-  const isHindiFeed = key === "discover" || key.startsWith("mood-");
-  const initialCount = key === "discover" ? 3 : col.queries.length;
+  const isHindiFeed = key === "discover" || key.startsWith("mood-") || key === "latest-hindi";
+  const initialCount = key === "discover" ? 4 : col.queries.length;
   const initialQueries = col.queries.slice(0, initialCount);
   const ctrl = new AbortController();
 
@@ -849,7 +868,7 @@ async function loadCollection(key, opts = {}) {
         const quickSongs = interleaveUnique([firstBatch], new Set(), isHindiFeed);
         const displayQuick = quickSongs.length > 0 ? quickSongs : firstBatch;
         if (key === "discover" || key.startsWith("latest-")) {
-          displayQuick.sort((a, b) => scoreReleaseYear(b.year) - scoreReleaseYear(a.year));
+          sortLatestHindiFirst(displayQuick);
         }
         hasRenderedAny = true;
         setDisplayedTracks(displayQuick);
@@ -870,7 +889,7 @@ async function loadCollection(key, opts = {}) {
   }
 
   if (key === "discover" || key.startsWith("latest-")) {
-    finalSongs.sort((a, b) => scoreReleaseYear(b.year) - scoreReleaseYear(a.year));
+    sortLatestHindiFirst(finalSongs);
   }
 
   if (finalSongs.length > 0 || !cached) {
@@ -1248,9 +1267,7 @@ function restorePlaybackState() {
     state.quality = saved.quality;
     el.qualitySelect.value = saved.quality;
   }
-  if (typeof saved.shuffle === "boolean") {
-    state.shuffle = saved.shuffle;
-  }
+  state.shuffle = true;
   if (["all", "one", "off"].includes(saved.repeat)) {
     state.repeat = saved.repeat;
   }
@@ -1366,8 +1383,11 @@ async function upgradeRestoredTrackToOffline() {
   }
 }
 
+const shuffleRecentIds = new Set();
+
 function playFromList(index) {
   if (index < 0 || index >= state.tracks.length) return;
+  shuffleRecentIds.clear();
   state.queue = [...state.tracks];
   playQueueIndex(index);
 }
@@ -1440,7 +1460,10 @@ async function playQueueIndex(index) {
 
 function togglePlayPause() {
   if (!el.audio.src) {
-    if (state.tracks.length > 0) playFromList(0);
+    if (state.tracks.length > 0) {
+      const startIdx = state.shuffle ? Math.floor(Math.random() * state.tracks.length) : 0;
+      playFromList(startIdx);
+    }
     return;
   }
   if (el.audio.error && state.currentTrack && state.currentIndex >= 0) {
@@ -1470,9 +1493,21 @@ function playNextTrack() {
 
   let nextIdx;
   if (state.shuffle && state.queue.length > 1) {
-    do {
-      nextIdx = Math.floor(Math.random() * state.queue.length);
-    } while (nextIdx === state.currentIndex);
+    if (state.currentTrack?.id) shuffleRecentIds.add(state.currentTrack.id);
+    const candidates = [];
+    for (let i = 0; i < state.queue.length; i++) {
+      if (i !== state.currentIndex && !shuffleRecentIds.has(state.queue[i]?.id)) {
+        candidates.push(i);
+      }
+    }
+    if (candidates.length === 0) {
+      shuffleRecentIds.clear();
+      if (state.currentTrack?.id) shuffleRecentIds.add(state.currentTrack.id);
+      for (let i = 0; i < state.queue.length; i++) {
+        if (i !== state.currentIndex) candidates.push(i);
+      }
+    }
+    nextIdx = candidates[Math.floor(Math.random() * candidates.length)];
   } else {
     nextIdx = state.currentIndex + 1;
     if (nextIdx >= state.queue.length) {
@@ -2715,207 +2750,10 @@ function closeInstallModal(opts = {}) {
   if (!skipHistoryBack) popOverlayHistory("installModal");
 }
 
-let updatePromptShownThisLoad = false;
-let isApplyingUpdate = false;
-let pendingUpdateSig = null;
-let pendingWaitingWorker = null;
-
-function showUpdateModalOnce(sig, waitingWorker = null) {
-  if (waitingWorker && !pendingWaitingWorker) {
-    pendingWaitingWorker = waitingWorker;
-  }
-  if (!el.updateModal || isApplyingUpdate || updatePromptShownThisLoad) return;
-  const cleanSig = String(sig || "sw-update");
-  try {
-    if (localStorage.getItem(UPDATE_ACK_KEY) === cleanSig) return;
-    localStorage.setItem(UPDATE_ACK_KEY, cleanSig);
-    if (cleanSig.startsWith("shell:")) {
-      localStorage.setItem(SHELL_SIG_KEY, cleanSig);
-    }
-  } catch {
-    // Ignore storage errors
-  }
-
-  updatePromptShownThisLoad = true;
-  pendingUpdateSig = cleanSig;
-  if (waitingWorker) pendingWaitingWorker = waitingWorker;
-
-  el.updateModalTitle.textContent = "Update Available";
-  el.updateModalTag.textContent = "New version ready";
-  el.updateModalBody.innerHTML =
-    "A new update of <strong>JD Player</strong> is ready with the latest changes.";
-  el.updateProgressRow.classList.add("hidden");
-  el.updateModalFoot.classList.remove("hidden");
-  el.closeUpdateModalBtn.classList.remove("hidden");
-  el.applyUpdateBtn.disabled = false;
-  el.dismissUpdateBtn.disabled = false;
-  el.updateModal.classList.remove("hidden");
-  pushOverlayHistory("updateModal");
-}
-
-function hashTextFnv1a(str) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(16).padStart(8, "0");
-}
-
-async function checkForCodeUpdate() {
-  if (!navigator.onLine || window.location.protocol === "file:") return;
-  const assets = ["./index.html", "./player.css", "./player.js", "./manifest.json"];
-  const stamp = Date.now();
-  try {
-    const texts = await Promise.all(
-      assets.map(async (asset) => {
-        const res = await fetch(`${asset}?jd_chk=${stamp}`, { cache: "no-store" });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.text();
-      })
-    );
-    const totalLen = texts.reduce((sum, t) => sum + t.length, 0);
-    const combinedHash = hashTextFnv1a(texts.join("\n/*--*/\n"));
-    const nextSig = `shell:${combinedHash}:${totalLen}`;
-
-    let prevSig = null;
-    try {
-      prevSig = localStorage.getItem(SHELL_SIG_KEY);
-      if (!prevSig) {
-        localStorage.setItem(SHELL_SIG_KEY, nextSig);
-        return;
-      }
-    } catch {
-      return;
-    }
-
-    if (prevSig !== nextSig) {
-      showUpdateModalOnce(nextSig);
-    }
-  } catch {
-    // Ignore transient network errors during background update check
-  }
-}
-
-function closeUpdateModal(opts = {}) {
-  if (isApplyingUpdate || !el.updateModal) return;
-  const { skipHistoryBack = false } = opts;
-  el.updateModal.classList.add("hidden");
-  if (!skipHistoryBack) popOverlayHistory("updateModal");
-}
-
-function sendSwMessageWithReply(target, msg, timeoutMs = 1800) {
-  return new Promise((resolve) => {
-    if (!target || typeof MessageChannel === "undefined") {
-      resolve(null);
-      return;
-    }
-    const ch = new MessageChannel();
-    const timer = setTimeout(() => resolve(null), timeoutMs);
-    ch.port1.onmessage = (ev) => {
-      clearTimeout(timer);
-      resolve(ev.data || null);
-    };
-    try {
-      target.postMessage(msg, [ch.port2]);
-    } catch {
-      clearTimeout(timer);
-      resolve(null);
-    }
-  });
-}
-
-async function applyAppUpdate() {
-  if (isApplyingUpdate || !el.updateModal) return;
-  isApplyingUpdate = true;
-
-  if (pendingUpdateSig) {
-    try {
-      localStorage.setItem(UPDATE_ACK_KEY, pendingUpdateSig);
-    } catch {}
-  }
-
-  el.updateModalTitle.textContent = "Updating App";
-  el.updateModalTag.textContent = "Installing latest code";
-  el.updateModalBody.innerHTML = "Updating <strong>JD Player</strong> and applying your latest changes...";
-  el.updateProgressText.textContent = "Updating JD Player...";
-  el.updateProgressRow.classList.remove("hidden");
-  el.updateModalFoot.classList.add("hidden");
-  el.closeUpdateModalBtn.classList.add("hidden");
-  el.applyUpdateBtn.disabled = true;
-  el.dismissUpdateBtn.disabled = true;
-
-  savePlaybackState(true);
-
-  const minFeedbackDelay = new Promise((r) => setTimeout(r, 700));
-  const swTasks = [];
-
-  if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
-    swTasks.push(sendSwMessageWithReply(navigator.serviceWorker.controller, { type: "REFRESH_SHELL" }, 2200));
-  } else if (window.location.protocol !== "file:") {
-    swTasks.push(
-      Promise.all(
-        ["./", "./index.html", "./player.css", "./player.js", "./manifest.json"].map((asset) =>
-          fetch(asset, { cache: "reload" }).catch(() => {})
-        )
-      )
-    );
-  }
-
-  if ("serviceWorker" in navigator && pendingWaitingWorker) {
-    swTasks.push(
-      new Promise((resolve) => {
-        const timer = setTimeout(resolve, 1600);
-        navigator.serviceWorker.addEventListener(
-          "controllerchange",
-          () => {
-            clearTimeout(timer);
-            resolve();
-          },
-          { once: true }
-        );
-        try {
-          pendingWaitingWorker.postMessage({ type: "SKIP_WAITING" });
-        } catch {
-          clearTimeout(timer);
-          resolve();
-        }
-      })
-    );
-  }
-
-  await Promise.all([minFeedbackDelay, Promise.all(swTasks)]);
-  window.location.reload();
-}
-
 function registerServiceWorker() {
-  setTimeout(checkForCodeUpdate, 250);
-  if (!("serviceWorker" in navigator)) return;
-
-  navigator.serviceWorker
-    .register("./sw.js", { updateViaCache: "none" })
-    .then(async (reg) => {
-      if (reg.waiting && navigator.serviceWorker.controller) {
-        const info = await sendSwMessageWithReply(reg.waiting, { type: "GET_VERSION" }, 800);
-        showUpdateModalOnce(`sw-waiting:${info?.version || CACHE_NAME_FALLBACK()}`, reg.waiting);
-      }
-      reg.addEventListener("updatefound", () => {
-        const nextWorker = reg.installing;
-        if (!nextWorker) return;
-        nextWorker.addEventListener("statechange", async () => {
-          if (nextWorker.state === "installed" && navigator.serviceWorker.controller) {
-            const info = await sendSwMessageWithReply(nextWorker, { type: "GET_VERSION" }, 800);
-            showUpdateModalOnce(`sw-installed:${info?.version || Date.now()}`, nextWorker);
-          }
-        });
-      });
-      reg.update().catch(() => {});
-    })
-    .catch(() => {});
-}
-
-function CACHE_NAME_FALLBACK() {
-  return String(Date.now());
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
 }
 
 function handleLocalFiles(fileList) {
@@ -3015,9 +2853,6 @@ function popOverlayHistory(overlayName) {
 
 function syncOverlaysForState(st) {
   const targetOverlay = st?.jdApp && st.kind === "overlay" ? st.overlay : null;
-  if (targetOverlay !== "updateModal" && !isApplyingUpdate && el.updateModal) {
-    el.updateModal.classList.add("hidden");
-  }
   if (targetOverlay !== "installModal") {
     el.installModal.classList.add("hidden");
   }
@@ -3048,7 +2883,6 @@ function handleAppPopState(event) {
   if (!st || !st.jdApp) return;
 
   const hadOpenOverlay =
-    (el.updateModal && !el.updateModal.classList.contains("hidden")) ||
     !el.installModal.classList.contains("hidden") ||
     !el.playlistModal.classList.contains("hidden") ||
     el.sidebar.classList.contains("open") ||
@@ -3128,6 +2962,7 @@ async function init() {
 
   loadLikedSongs();
   loadCustomPlaylists();
+  applyShuffleButtonsUi();
   applyRepeatButtonsUi();
   syncVolumeUi();
   restorePlaybackState();
@@ -3200,14 +3035,6 @@ async function init() {
   el.installModalOkBtn.addEventListener("click", () => closeInstallModal());
   el.installModal.addEventListener("click", (e) => {
     if (e.target === el.installModal) closeInstallModal();
-  });
-
-  // App Update Popup
-  el.closeUpdateModalBtn?.addEventListener("click", () => closeUpdateModal());
-  el.dismissUpdateBtn?.addEventListener("click", () => closeUpdateModal());
-  el.applyUpdateBtn?.addEventListener("click", applyAppUpdate);
-  el.updateModal?.addEventListener("click", (e) => {
-    if (e.target === el.updateModal) closeUpdateModal();
   });
 
   // Mobile/Tablet Drawer, Era Strip & Bottom Tab Bar
@@ -3313,7 +3140,10 @@ async function init() {
 
   // Hero actions
   el.playAllBtn.addEventListener("click", () => {
-    if (state.tracks.length > 0) playFromList(0);
+    if (state.tracks.length > 0) {
+      const startIdx = state.shuffle ? Math.floor(Math.random() * state.tracks.length) : 0;
+      playFromList(startIdx);
+    }
   });
   el.shuffleAllBtn.addEventListener("click", () => {
     state.shuffle = true;

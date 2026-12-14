@@ -1888,48 +1888,6 @@ html, body {
   margin-top: 1.15rem;
 }
 
-.update-modal-tag {
-  display: block;
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--ios-coral);
-  margin-top: 0.1rem;
-}
-
-.update-modal-foot {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.65rem;
-}
-
-.update-progress-row {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-top: 1rem;
-  padding: 0.78rem 0.95rem;
-  border-radius: 14px;
-  background: rgba(var(--accent-rgb), 0.12);
-  border: 1px solid rgba(var(--accent-rgb), 0.28);
-  font-size: 0.86rem;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.update-spinner {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 2.5px solid rgba(var(--accent-rgb), 0.25);
-  border-top-color: var(--ios-pink);
-  animation: updateSpin 0.75s linear infinite;
-  flex-shrink: 0;
-}
-
-@keyframes updateSpin {
-  to { transform: rotate(360deg); }
-}
-
 .modal-song-preview {
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.12);
