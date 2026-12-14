@@ -98,12 +98,38 @@ const COLLECTIONS = {
     queries: ["latest punjabi hits 2026", "karan aujla diljit new songs"],
     playlistQuery: "punjabi hits 2026"
   },
+  "latest-kannada": {
+    tag: "KANNADA HITS",
+    title: "Latest & Hit Kannada Songs",
+    subtitle: "Trending Sandalwood hits, latest Kannada releases & evergreen melodies.",
+    queries: [
+      "latest kannada songs 2026",
+      "new kannada hit songs 2025",
+      "kannada superhit songs",
+      "sanjith hegde vijay prakash kannada"
+    ],
+    playlistQuery: "kannada hits"
+  },
   "latest-english": {
     tag: "LATEST HITS",
     title: "Latest English Pop 2026",
     subtitle: "Global English chart-toppers and viral hits.",
     queries: ["english top hits 2026", "the weeknd taylor swift hits"],
     playlistQuery: "english hits 2026"
+  },
+  "hindi-god": {
+    tag: "DEVOTIONAL HINDI",
+    title: "Hindi Hindu God Songs & Bhajans",
+    subtitle: "Hanuman Chalisa, Mahadev, Shri Ram, Krishna, Ganesh & Devi bhajans.",
+    queries: [
+      "hanuman chalisa",
+      "mahadev shiv bhajan hindi",
+      "jai shri ram bhajan hindi",
+      "krishna bhajan hindi",
+      "ganesh aarti mantra hindi",
+      "mata rani durga bhajan hindi"
+    ],
+    playlistQuery: "hindi bhajan devotional"
   },
   "mood-romantic": {
     tag: "HINDI MOOD MIX",
@@ -611,7 +637,7 @@ const feedState = {
   seenIds: new Set(),
   queryIdx: 0,
   page: 1,
-  hindiOnly: false,
+  requiredLang: "",
   loadingMore: false,
   exhausted: false,
   emptyRounds: 0,
@@ -631,7 +657,7 @@ function resetFeedState(opts = {}) {
   feedState.seenIds = new Set(opts.seenIds || []);
   feedState.queryIdx = opts.queryIdx || 0;
   feedState.page = opts.page || 1;
-  feedState.hindiOnly = Boolean(opts.hindiOnly);
+  feedState.requiredLang = opts.requiredLang || "";
   feedState.loadingMore = false;
   feedState.exhausted = Boolean(opts.exhausted);
   feedState.emptyRounds = 0;
@@ -646,7 +672,7 @@ function updateLoadMoreUi() {
   if (!hide) {
     el.loadMoreBtn.disabled = feedState.loadingMore;
     el.loadMoreBtn.textContent = feedState.loadingMore
-      ? "Loading more 2026 Hindi songs..."
+      ? "Loading more songs..."
       : "Load More Songs";
   }
 }
@@ -654,7 +680,7 @@ function updateLoadMoreUi() {
 const COMPILATION_ALBUM_RE =
   /\b(trending|viral|best of|world music day|top \d+|superhit|evergreen|hits of|romantic hits|love songs|jukebox|mashup|unplugged|lofi|lo-fi|rewind|essential|non stop|non-stop|party hits|club hits)\b/i;
 
-function sortLatestHindiFirst(songs) {
+function sortLatestHindiFirst(songs, preferredLang = "hindi") {
   const getYear = (s) => {
     const n = parseInt(s?.year, 10);
     return Number.isFinite(n) && n > 1900 && n <= 2030 ? n : 0;
@@ -667,9 +693,9 @@ function sortLatestHindiFirst(songs) {
     return 1;
   };
   return songs.sort((a, b) => {
-    const hindiA = a?.language === "hindi" ? 1 : 0;
-    const hindiB = b?.language === "hindi" ? 1 : 0;
-    if (hindiB !== hindiA) return hindiB - hindiA;
+    const langA = !preferredLang || a?.language === preferredLang ? 1 : 0;
+    const langB = !preferredLang || b?.language === preferredLang ? 1 : 0;
+    if (langB !== langA) return langB - langA;
 
     const relA = getReleasePriority(a);
     const relB = getReleasePriority(b);
@@ -682,14 +708,14 @@ function sortLatestHindiFirst(songs) {
   });
 }
 
-function interleaveUnique(songArrays, seenSet, hindiOnly = false) {
+function interleaveUnique(songArrays, seenSet, requiredLang = "") {
   const out = [];
   const maxLen = Math.max(...songArrays.map((a) => a.length), 0);
   for (let i = 0; i < maxLen; i++) {
     for (const arr of songArrays) {
       const s = arr[i];
       if (!s || seenSet.has(s.id)) continue;
-      if (hindiOnly && s.language && s.language !== "hindi") continue;
+      if (requiredLang && s.language && s.language !== requiredLang) continue;
       const normTitle = String(s.title || "")
         .toLowerCase()
         .replace(/\s*\([^)]*\)\s*/g, " ")
@@ -731,7 +757,7 @@ async function loadMoreFeedTracks() {
     const arrays = await Promise.all(requests);
     if (feedState.token !== myToken) return;
 
-    const fresh = interleaveUnique(arrays, feedState.seenIds, feedState.hindiOnly);
+    const fresh = interleaveUnique(arrays, feedState.seenIds, feedState.requiredLang);
     if (fresh.length === 0) {
       feedState.emptyRounds += 1;
       if (feedState.emptyRounds >= 4) {
@@ -740,7 +766,7 @@ async function loadMoreFeedTracks() {
     } else {
       feedState.emptyRounds = 0;
       if (feedState.activeKey === "discover" || feedState.activeKey.startsWith("latest-")) {
-        sortLatestHindiFirst(fresh);
+        sortLatestHindiFirst(fresh, feedState.requiredLang || "hindi");
       }
       const startIdx = state.tracks.length;
       state.tracks.push(...fresh);
@@ -811,7 +837,13 @@ async function loadCollection(key, opts = {}) {
   }
 
   const col = COLLECTIONS[key] || COLLECTIONS.discover;
-  const isHindiFeed = key === "discover" || key.startsWith("mood-") || key === "latest-hindi";
+  const requiredLang =
+    key === "latest-kannada"
+      ? "kannada"
+      : key === "discover" || key.startsWith("mood-") || key === "latest-hindi" || key === "hindi-god"
+        ? "hindi"
+        : "";
+  const sortPreferredLang = key === "latest-kannada" ? "kannada" : key === "latest-punjabi" ? "punjabi" : key === "latest-english" ? "english" : "hindi";
   const initialCount = key === "discover" ? 4 : col.queries.length;
   const initialQueries = col.queries.slice(0, initialCount);
   const ctrl = new AbortController();
@@ -822,7 +854,7 @@ async function loadCollection(key, opts = {}) {
     queries: col.queries,
     queryIdx: initialCount >= col.queries.length ? 0 : initialCount,
     page: initialCount >= col.queries.length ? 2 : 1,
-    hindiOnly: isHindiFeed,
+    requiredLang,
     abortCtrl: ctrl
   });
   const myToken = feedState.token;
@@ -865,10 +897,10 @@ async function loadCollection(key, opts = {}) {
     songPromises.forEach((p) => {
       p.then((firstBatch) => {
         if (feedState.token !== myToken || hasRenderedAny || !Array.isArray(firstBatch) || firstBatch.length === 0) return;
-        const quickSongs = interleaveUnique([firstBatch], new Set(), isHindiFeed);
+        const quickSongs = interleaveUnique([firstBatch], new Set(), requiredLang);
         const displayQuick = quickSongs.length > 0 ? quickSongs : firstBatch;
         if (key === "discover" || key.startsWith("latest-")) {
-          sortLatestHindiFirst(displayQuick);
+          sortLatestHindiFirst(displayQuick, sortPreferredLang);
         }
         hasRenderedAny = true;
         setDisplayedTracks(displayQuick);
@@ -882,14 +914,14 @@ async function loadCollection(key, opts = {}) {
   if (feedState.token !== myToken) return;
 
   feedState.seenIds.clear();
-  let finalSongs = interleaveUnique(songArrays, feedState.seenIds, isHindiFeed);
-  if (isHindiFeed && finalSongs.length === 0) {
+  let finalSongs = interleaveUnique(songArrays, feedState.seenIds, requiredLang);
+  if (requiredLang && finalSongs.length === 0) {
     feedState.seenIds.clear();
-    finalSongs = interleaveUnique(songArrays, feedState.seenIds, false);
+    finalSongs = interleaveUnique(songArrays, feedState.seenIds, "");
   }
 
   if (key === "discover" || key.startsWith("latest-")) {
-    sortLatestHindiFirst(finalSongs);
+    sortLatestHindiFirst(finalSongs, sortPreferredLang);
   }
 
   if (finalSongs.length > 0 || !cached) {
@@ -931,7 +963,7 @@ async function performSearch(query, opts = {}) {
     queries: [clean],
     queryIdx: 0,
     page: 2,
-    hindiOnly: false,
+    requiredLang: "",
     abortCtrl: ctrl
   });
   const myToken = feedState.token;
@@ -946,7 +978,7 @@ async function performSearch(query, opts = {}) {
   const songs = await fetchSongsQuery(clean, 25, ctrl.signal, 1).catch(() => []);
   if (feedState.token !== myToken) return;
 
-  const unique = interleaveUnique([songs], feedState.seenIds, false);
+  const unique = interleaveUnique([songs], feedState.seenIds, "");
   setDisplayedTracks(unique);
   if (unique.length >= 15) {
     el.tracksCountText.textContent = `${unique.length} songs • Scroll for more`;

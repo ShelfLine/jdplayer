@@ -375,9 +375,22 @@ html, body {
   transition: background 0.18s var(--spring), color 0.18s ease, transform 0.12s ease;
 }
 
-.nav-item svg {
+.nav-item svg,
+.nav-item .om-symbol {
   color: var(--ios-coral);
   opacity: 0.88;
+}
+
+.om-symbol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
 }
 
 .nav-item:hover {
@@ -1084,6 +1097,9 @@ html, body {
 
 .playlist-card {
   flex: 0 0 144px;
+  width: 144px;
+  max-width: 144px;
+  min-width: 0;
   scroll-snap-align: start;
   background: transparent;
   border: none;
@@ -2131,6 +2147,8 @@ html, body {
 
   .playlist-card {
     flex: 0 0 128px;
+    width: 128px;
+    max-width: 128px;
   }
 
   .track-row .next-q-btn,
@@ -2221,7 +2239,8 @@ html, body {
   box-shadow: 0 8px 18px rgba(17, 19, 21, 0.16);
 }
 
-:root:not([data-theme]) .nav-item.active svg {
+:root:not([data-theme]) .nav-item.active svg,
+:root:not([data-theme]) .nav-item.active .om-symbol {
   color: #ff4d1a;
 }
 
@@ -2758,7 +2777,9 @@ html, body {
 }
 
 :root[data-theme="matte"] .nav-item.active svg,
+:root[data-theme="matte"] .nav-item.active .om-symbol,
 :root[data-theme="matte"] .nav-item svg,
+:root[data-theme="matte"] .nav-item .om-symbol,
 :root[data-theme="matte"] .hero-tag,
 :root[data-theme="matte"] .brand span,
 :root[data-theme="matte"] .tab-bar-btn.active {

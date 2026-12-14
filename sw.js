@@ -1,4 +1,4 @@
-const CACHE_NAME = "jd-player-shell-v33";
+const CACHE_NAME = "jd-player-shell-v35";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
