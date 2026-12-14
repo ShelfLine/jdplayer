@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#f4f5f8" />
+  <meta name="theme-color" content="#141714" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="JD Player" />
@@ -206,7 +206,8 @@
           <div class="header-actions">
             <span id="networkBadge" class="network-pill hidden">Offline</span>
             <select id="themeSelect" class="quality-select liquid-glass-subtle" title="App theme" aria-label="App theme">
-              <option value="studio" selected>Studio White</option>
+              <option value="matte" selected>Matte Green</option>
+              <option value="studio">Studio White</option>
               <option value="velvet">Velvet Rose</option>
               <option value="emerald">Emerald</option>
               <option value="ocean">Ocean Blue</option>
@@ -461,6 +462,7 @@
         </div>
 
         <div class="sheet-meta">
+          <span id="sheetSourceLabel" class="sheet-source-label">Device</span>
           <h2 id="sheetTitle">Select a song</h2>
           <p id="sheetArtist">JD Player</p>
         </div>
@@ -482,6 +484,21 @@
             <svg viewBox="0 0 24 24" class="sf-ico"><path d="M17 2l4 4-4 4M3 11V9a4 4 0 014-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 01-4 4H3"/></svg>
           </button>
         </div>
+
+        <div class="sheet-volume-row" aria-label="Volume control">
+          <button id="sheetMuteBtn" class="icon-btn sheet-vol-ico" type="button" aria-label="Mute or unmute">
+            <svg viewBox="0 0 24 24" class="sf-ico-xs"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 010 7"/></svg>
+          </button>
+          <input type="range" id="sheetVolumeSlider" min="0" max="100" value="85" aria-label="Volume" />
+          <button id="sheetMaxVolBtn" class="icon-btn sheet-vol-ico" type="button" aria-label="Full volume">
+            <svg viewBox="0 0 24 24" class="sf-ico-xs"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/></svg>
+          </button>
+        </div>
+
+        <button id="sheetDeviceBtn" class="sheet-device-row" type="button" aria-label="Devices Available">
+          <svg viewBox="0 0 24 24" class="sf-ico-xs" aria-hidden="true"><rect x="3" y="5" width="11" height="11" rx="2"/><rect x="16" y="4" width="5" height="16" rx="1.5"/><circle cx="18.5" cy="14" r="1"/></svg>
+          <span id="sheetDeviceLabel">Devices Available</span>
+        </button>
 
         <button id="sheetLyricsTabTrigger" class="sheet-lyrics-pill" type="button" aria-label="View lyrics">
           <svg viewBox="0 0 24 24" class="sf-ico-xs"><path d="M18 15l-6-6-6 6"/></svg>
@@ -533,6 +550,35 @@
       <div id="installModalBody" class="modal-body"></div>
       <div class="modal-foot">
         <button id="installModalOkBtn" class="btn-apple-primary btn-block">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- App Update Available / Updating Popup -->
+  <div id="updateModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
+    <div class="modal-card liquid-glass update-modal-card">
+      <div class="modal-head">
+        <div class="brand">
+          <img src="icon.svg" alt="" class="brand-logo sm" />
+          <div>
+            <h3 id="updateModalTitle">Update Available</h3>
+            <span id="updateModalTag" class="update-modal-tag">New version ready</span>
+          </div>
+        </div>
+        <button id="closeUpdateModalBtn" class="glass-circle-btn" aria-label="Close">
+          <svg viewBox="0 0 24 24" class="sf-ico"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="updateModalBody" class="modal-body">
+        A new update of <strong>JD Player</strong> is ready with the latest changes.
+      </div>
+      <div id="updateProgressRow" class="update-progress-row hidden" aria-live="polite">
+        <span class="update-spinner" aria-hidden="true"></span>
+        <span id="updateProgressText">Updating JD Player...</span>
+      </div>
+      <div id="updateModalFoot" class="modal-foot update-modal-foot">
+        <button id="dismissUpdateBtn" class="btn-apple-glass" type="button">Later</button>
+        <button id="applyUpdateBtn" class="btn-apple-primary" type="button">Update</button>
       </div>
     </div>
   </div>

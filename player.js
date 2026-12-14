@@ -14,7 +14,9 @@ const PLAYLISTS_STORAGE_KEY = "jd_player_playlists_v1";
 const RECENT_SEARCHES_KEY = "jd_player_recent_searches_v1";
 const DISMISSED_SEARCHES_KEY = "jd_player_dismissed_searches_v1";
 const PLAYBACK_STORAGE_KEY = "jd_player_playback_v1";
-const THEME_STORAGE_KEY = "jd_player_theme_v2";
+const THEME_STORAGE_KEY = "jd_player_theme_v3";
+const UPDATE_ACK_KEY = "jd_player_ack_update_v1";
+const SHELL_SIG_KEY = "jd_player_shell_sig_v1";
 const OFFLINE_DB_NAME = "jd_player_offline_db";
 const OFFLINE_STORE = "songs";
 
@@ -292,6 +294,7 @@ const el = {
   playlistCheckList: document.getElementById("playlistCheckList"),
   donePlaylistModalBtn: document.getElementById("donePlaylistModalBtn"),
   sheetArt: document.getElementById("sheetArt"),
+  sheetSourceLabel: document.getElementById("sheetSourceLabel"),
   sheetTitle: document.getElementById("sheetTitle"),
   sheetArtist: document.getElementById("sheetArtist"),
   sheetSeekSlider: document.getElementById("sheetSeekSlider"),
@@ -302,13 +305,28 @@ const el = {
   sheetPlayPauseBtn: document.getElementById("sheetPlayPauseBtn"),
   sheetNextBtn: document.getElementById("sheetNextBtn"),
   sheetRepeatBtn: document.getElementById("sheetRepeatBtn"),
+  sheetMuteBtn: document.getElementById("sheetMuteBtn"),
+  sheetVolumeSlider: document.getElementById("sheetVolumeSlider"),
+  sheetMaxVolBtn: document.getElementById("sheetMaxVolBtn"),
+  sheetDeviceBtn: document.getElementById("sheetDeviceBtn"),
   sheetLyricsTabTrigger: document.getElementById("sheetLyricsTabTrigger"),
 
   installAppBtn: document.getElementById("installAppBtn"),
   installModal: document.getElementById("installModal"),
   installModalBody: document.getElementById("installModalBody"),
   closeInstallModalBtn: document.getElementById("closeInstallModalBtn"),
-  installModalOkBtn: document.getElementById("installModalOkBtn")
+  installModalOkBtn: document.getElementById("installModalOkBtn"),
+
+  updateModal: document.getElementById("updateModal"),
+  updateModalTitle: document.getElementById("updateModalTitle"),
+  updateModalTag: document.getElementById("updateModalTag"),
+  updateModalBody: document.getElementById("updateModalBody"),
+  updateProgressRow: document.getElementById("updateProgressRow"),
+  updateProgressText: document.getElementById("updateProgressText"),
+  updateModalFoot: document.getElementById("updateModalFoot"),
+  closeUpdateModalBtn: document.getElementById("closeUpdateModalBtn"),
+  dismissUpdateBtn: document.getElementById("dismissUpdateBtn"),
+  applyUpdateBtn: document.getElementById("applyUpdateBtn")
 };
 
 let deferredInstallPrompt = null;
@@ -1174,6 +1192,46 @@ function applyShuffleButtonsUi() {
   el.sheetShuffleBtn.classList.toggle("active", state.shuffle);
 }
 
+function syncVolumeUi() {
+  const effectiveVol = state.muted ? 0 : state.volume;
+  const pctNum = Math.round(effectiveVol * 100);
+  const pctCss = `${pctNum}%`;
+  el.audio.volume = effectiveVol;
+  if (el.volumeSlider) {
+    el.volumeSlider.value = String(pctNum);
+    el.volumeSlider.style.setProperty("--vol-pct", pctCss);
+  }
+  if (el.sheetVolumeSlider) {
+    el.sheetVolumeSlider.value = String(pctNum);
+    el.sheetVolumeSlider.style.setProperty("--vol-pct", pctCss);
+  }
+  if (el.muteBtn) {
+    el.muteBtn.innerHTML = state.muted ? SVG_MUTED : SVG_SPEAKER;
+  }
+}
+
+function updateSheetSourceLabel(track, isOffline = false) {
+  if (!el.sheetSourceLabel) return;
+  if (!track) {
+    el.sheetSourceLabel.textContent = "Device";
+    return;
+  }
+  if (isOffline) {
+    el.sheetSourceLabel.textContent = "Offline • This Device";
+  } else if (track.localUrl) {
+    el.sheetSourceLabel.textContent = "Local Audio File";
+  } else {
+    el.sheetSourceLabel.textContent = track.album || "This Device";
+  }
+}
+
+function formatSheetRightTime(cur, dur) {
+  if (document.documentElement.dataset.theme === "matte" && dur > 0) {
+    return `-${formatDuration(Math.max(0, dur - cur))}`;
+  }
+  return formatDuration(dur);
+}
+
 function restorePlaybackState() {
   let saved = null;
   try {
@@ -1198,13 +1256,11 @@ function restorePlaybackState() {
   }
   if (Number.isFinite(Number(saved.volume))) {
     state.volume = Math.max(0, Math.min(1, Number(saved.volume)));
-    el.volumeSlider.value = String(Math.round(state.volume * 100));
   }
   if (typeof saved.muted === "boolean") {
     state.muted = saved.muted;
   }
-  el.audio.volume = state.muted ? 0 : state.volume;
-  el.muteBtn.innerHTML = state.muted ? SVG_MUTED : SVG_SPEAKER;
+  syncVolumeUi();
   applyShuffleButtonsUi();
   applyRepeatButtonsUi();
 
@@ -1258,6 +1314,7 @@ function restorePlaybackState() {
   el.playerArtist.textContent = restoredTrack.artist;
   el.sheetTitle.textContent = restoredTrack.title;
   el.sheetArtist.textContent = restoredTrack.artist;
+  updateSheetSourceLabel(restoredTrack, state.offlineIds.has(restoredTrack.id));
   const artSrc = restoredTrack.art || "icon.svg";
   el.playerArt.src = artSrc;
   el.sheetArt.src = artSrc;
@@ -1271,7 +1328,7 @@ function restorePlaybackState() {
   el.currentTimeText.textContent = formatDuration(savedTime);
   el.sheetCurrentTime.textContent = formatDuration(savedTime);
   el.durationTimeText.textContent = formatDuration(savedDur);
-  el.sheetDurationTime.textContent = formatDuration(savedDur);
+  el.sheetDurationTime.textContent = formatSheetRightTime(savedTime, savedDur);
   if (savedDur > 0) {
     const sliderVal = Math.min(1000, Math.round((savedTime / savedDur) * 1000));
     syncSeekSliders(sliderVal);
@@ -1281,7 +1338,7 @@ function restorePlaybackState() {
   if (src) {
     el.audio.src = src;
   }
-  el.audio.volume = state.muted ? 0 : state.volume;
+  syncVolumeUi();
   updateMediaSession(restoredTrack);
   playbackStateReady = true;
 }
@@ -1341,6 +1398,7 @@ async function playQueueIndex(index) {
   el.playerArtist.textContent = track.artist;
   el.sheetTitle.textContent = track.title;
   el.sheetArtist.textContent = track.artist;
+  updateSheetSourceLabel(track, Boolean(offlineMedia));
   const artSrc = offlineMedia?.artUrl || track.art || "icon.svg";
   el.playerArt.src = artSrc;
   el.sheetArt.src = artSrc;
@@ -2657,10 +2715,207 @@ function closeInstallModal(opts = {}) {
   if (!skipHistoryBack) popOverlayHistory("installModal");
 }
 
-function registerServiceWorker() {
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+let updatePromptShownThisLoad = false;
+let isApplyingUpdate = false;
+let pendingUpdateSig = null;
+let pendingWaitingWorker = null;
+
+function showUpdateModalOnce(sig, waitingWorker = null) {
+  if (waitingWorker && !pendingWaitingWorker) {
+    pendingWaitingWorker = waitingWorker;
   }
+  if (!el.updateModal || isApplyingUpdate || updatePromptShownThisLoad) return;
+  const cleanSig = String(sig || "sw-update");
+  try {
+    if (localStorage.getItem(UPDATE_ACK_KEY) === cleanSig) return;
+    localStorage.setItem(UPDATE_ACK_KEY, cleanSig);
+    if (cleanSig.startsWith("shell:")) {
+      localStorage.setItem(SHELL_SIG_KEY, cleanSig);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+
+  updatePromptShownThisLoad = true;
+  pendingUpdateSig = cleanSig;
+  if (waitingWorker) pendingWaitingWorker = waitingWorker;
+
+  el.updateModalTitle.textContent = "Update Available";
+  el.updateModalTag.textContent = "New version ready";
+  el.updateModalBody.innerHTML =
+    "A new update of <strong>JD Player</strong> is ready with the latest changes.";
+  el.updateProgressRow.classList.add("hidden");
+  el.updateModalFoot.classList.remove("hidden");
+  el.closeUpdateModalBtn.classList.remove("hidden");
+  el.applyUpdateBtn.disabled = false;
+  el.dismissUpdateBtn.disabled = false;
+  el.updateModal.classList.remove("hidden");
+  pushOverlayHistory("updateModal");
+}
+
+function hashTextFnv1a(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+async function checkForCodeUpdate() {
+  if (!navigator.onLine || window.location.protocol === "file:") return;
+  const assets = ["./index.html", "./player.css", "./player.js", "./manifest.json"];
+  const stamp = Date.now();
+  try {
+    const texts = await Promise.all(
+      assets.map(async (asset) => {
+        const res = await fetch(`${asset}?jd_chk=${stamp}`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.text();
+      })
+    );
+    const totalLen = texts.reduce((sum, t) => sum + t.length, 0);
+    const combinedHash = hashTextFnv1a(texts.join("\n/*--*/\n"));
+    const nextSig = `shell:${combinedHash}:${totalLen}`;
+
+    let prevSig = null;
+    try {
+      prevSig = localStorage.getItem(SHELL_SIG_KEY);
+      if (!prevSig) {
+        localStorage.setItem(SHELL_SIG_KEY, nextSig);
+        return;
+      }
+    } catch {
+      return;
+    }
+
+    if (prevSig !== nextSig) {
+      showUpdateModalOnce(nextSig);
+    }
+  } catch {
+    // Ignore transient network errors during background update check
+  }
+}
+
+function closeUpdateModal(opts = {}) {
+  if (isApplyingUpdate || !el.updateModal) return;
+  const { skipHistoryBack = false } = opts;
+  el.updateModal.classList.add("hidden");
+  if (!skipHistoryBack) popOverlayHistory("updateModal");
+}
+
+function sendSwMessageWithReply(target, msg, timeoutMs = 1800) {
+  return new Promise((resolve) => {
+    if (!target || typeof MessageChannel === "undefined") {
+      resolve(null);
+      return;
+    }
+    const ch = new MessageChannel();
+    const timer = setTimeout(() => resolve(null), timeoutMs);
+    ch.port1.onmessage = (ev) => {
+      clearTimeout(timer);
+      resolve(ev.data || null);
+    };
+    try {
+      target.postMessage(msg, [ch.port2]);
+    } catch {
+      clearTimeout(timer);
+      resolve(null);
+    }
+  });
+}
+
+async function applyAppUpdate() {
+  if (isApplyingUpdate || !el.updateModal) return;
+  isApplyingUpdate = true;
+
+  if (pendingUpdateSig) {
+    try {
+      localStorage.setItem(UPDATE_ACK_KEY, pendingUpdateSig);
+    } catch {}
+  }
+
+  el.updateModalTitle.textContent = "Updating App";
+  el.updateModalTag.textContent = "Installing latest code";
+  el.updateModalBody.innerHTML = "Updating <strong>JD Player</strong> and applying your latest changes...";
+  el.updateProgressText.textContent = "Updating JD Player...";
+  el.updateProgressRow.classList.remove("hidden");
+  el.updateModalFoot.classList.add("hidden");
+  el.closeUpdateModalBtn.classList.add("hidden");
+  el.applyUpdateBtn.disabled = true;
+  el.dismissUpdateBtn.disabled = true;
+
+  savePlaybackState(true);
+
+  const minFeedbackDelay = new Promise((r) => setTimeout(r, 700));
+  const swTasks = [];
+
+  if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
+    swTasks.push(sendSwMessageWithReply(navigator.serviceWorker.controller, { type: "REFRESH_SHELL" }, 2200));
+  } else if (window.location.protocol !== "file:") {
+    swTasks.push(
+      Promise.all(
+        ["./", "./index.html", "./player.css", "./player.js", "./manifest.json"].map((asset) =>
+          fetch(asset, { cache: "reload" }).catch(() => {})
+        )
+      )
+    );
+  }
+
+  if ("serviceWorker" in navigator && pendingWaitingWorker) {
+    swTasks.push(
+      new Promise((resolve) => {
+        const timer = setTimeout(resolve, 1600);
+        navigator.serviceWorker.addEventListener(
+          "controllerchange",
+          () => {
+            clearTimeout(timer);
+            resolve();
+          },
+          { once: true }
+        );
+        try {
+          pendingWaitingWorker.postMessage({ type: "SKIP_WAITING" });
+        } catch {
+          clearTimeout(timer);
+          resolve();
+        }
+      })
+    );
+  }
+
+  await Promise.all([minFeedbackDelay, Promise.all(swTasks)]);
+  window.location.reload();
+}
+
+function registerServiceWorker() {
+  setTimeout(checkForCodeUpdate, 250);
+  if (!("serviceWorker" in navigator)) return;
+
+  navigator.serviceWorker
+    .register("./sw.js", { updateViaCache: "none" })
+    .then(async (reg) => {
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        const info = await sendSwMessageWithReply(reg.waiting, { type: "GET_VERSION" }, 800);
+        showUpdateModalOnce(`sw-waiting:${info?.version || CACHE_NAME_FALLBACK()}`, reg.waiting);
+      }
+      reg.addEventListener("updatefound", () => {
+        const nextWorker = reg.installing;
+        if (!nextWorker) return;
+        nextWorker.addEventListener("statechange", async () => {
+          if (nextWorker.state === "installed" && navigator.serviceWorker.controller) {
+            const info = await sendSwMessageWithReply(nextWorker, { type: "GET_VERSION" }, 800);
+            showUpdateModalOnce(`sw-installed:${info?.version || Date.now()}`, nextWorker);
+          }
+        });
+      });
+      reg.update().catch(() => {});
+    })
+    .catch(() => {});
+}
+
+function CACHE_NAME_FALLBACK() {
+  return String(Date.now());
 }
 
 function handleLocalFiles(fileList) {
@@ -2760,6 +3015,9 @@ function popOverlayHistory(overlayName) {
 
 function syncOverlaysForState(st) {
   const targetOverlay = st?.jdApp && st.kind === "overlay" ? st.overlay : null;
+  if (targetOverlay !== "updateModal" && !isApplyingUpdate && el.updateModal) {
+    el.updateModal.classList.add("hidden");
+  }
   if (targetOverlay !== "installModal") {
     el.installModal.classList.add("hidden");
   }
@@ -2790,6 +3048,7 @@ function handleAppPopState(event) {
   if (!st || !st.jdApp) return;
 
   const hadOpenOverlay =
+    (el.updateModal && !el.updateModal.classList.contains("hidden")) ||
     !el.installModal.classList.contains("hidden") ||
     !el.playlistModal.classList.contains("hidden") ||
     el.sidebar.classList.contains("open") ||
@@ -2829,6 +3088,7 @@ function handleAppPopState(event) {
 /* -------------------------------------------------------------------------- */
 
 const APP_THEME_COLORS = {
+  matte: "#141714",
   studio: "#f4f5f8",
   velvet: "#09060c",
   emerald: "#050b09",
@@ -2837,7 +3097,7 @@ const APP_THEME_COLORS = {
 };
 
 function applyAppTheme(themeName) {
-  const theme = Object.prototype.hasOwnProperty.call(APP_THEME_COLORS, themeName) ? themeName : "studio";
+  const theme = Object.prototype.hasOwnProperty.call(APP_THEME_COLORS, themeName) ? themeName : "matte";
   if (theme === "studio") {
     document.documentElement.removeAttribute("data-theme");
   } else {
@@ -2846,6 +3106,9 @@ function applyAppTheme(themeName) {
   if (el.themeSelect) el.themeSelect.value = theme;
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) metaTheme.setAttribute("content", APP_THEME_COLORS[theme]);
+  if (el.sheetDurationTime && Number.isFinite(el.audio?.duration) && el.audio.duration > 0) {
+    el.sheetDurationTime.textContent = formatSheetRightTime(el.audio.currentTime || 0, el.audio.duration);
+  }
   try {
     localStorage.setItem(THEME_STORAGE_KEY, theme);
   } catch {
@@ -2858,14 +3121,15 @@ async function init() {
   initHistoryNavigation(initialCollection);
 
   try {
-    applyAppTheme(localStorage.getItem(THEME_STORAGE_KEY) || "studio");
+    applyAppTheme(localStorage.getItem(THEME_STORAGE_KEY) || "matte");
   } catch {
-    applyAppTheme("studio");
+    applyAppTheme("matte");
   }
 
   loadLikedSongs();
   loadCustomPlaylists();
   applyRepeatButtonsUi();
+  syncVolumeUi();
   restorePlaybackState();
   refreshOfflineLibrary()
     .then(() => upgradeRestoredTrackToOffline())
@@ -2936,6 +3200,14 @@ async function init() {
   el.installModalOkBtn.addEventListener("click", () => closeInstallModal());
   el.installModal.addEventListener("click", (e) => {
     if (e.target === el.installModal) closeInstallModal();
+  });
+
+  // App Update Popup
+  el.closeUpdateModalBtn?.addEventListener("click", () => closeUpdateModal());
+  el.dismissUpdateBtn?.addEventListener("click", () => closeUpdateModal());
+  el.applyUpdateBtn?.addEventListener("click", applyAppUpdate);
+  el.updateModal?.addEventListener("click", (e) => {
+    if (e.target === el.updateModal) closeUpdateModal();
   });
 
   // Mobile/Tablet Drawer, Era Strip & Bottom Tab Bar
@@ -3075,20 +3347,32 @@ async function init() {
   el.repeatBtn.addEventListener("click", cycleRepeat);
   el.sheetRepeatBtn.addEventListener("click", cycleRepeat);
 
-  el.volumeSlider.addEventListener("input", () => {
-    state.volume = Number(el.volumeSlider.value) / 100;
+  const handleVolumeSliderInput = (slider) => {
+    state.volume = Number(slider.value) / 100;
     state.muted = state.volume === 0;
-    el.audio.volume = state.volume;
-    el.muteBtn.innerHTML = state.muted ? SVG_MUTED : SVG_SPEAKER;
+    syncVolumeUi();
     savePlaybackState(false);
-  });
+  };
+  el.volumeSlider.addEventListener("input", () => handleVolumeSliderInput(el.volumeSlider));
   el.volumeSlider.addEventListener("change", () => savePlaybackState(true));
+  el.sheetVolumeSlider?.addEventListener("input", () => handleVolumeSliderInput(el.sheetVolumeSlider));
+  el.sheetVolumeSlider?.addEventListener("change", () => savePlaybackState(true));
 
-  el.muteBtn.addEventListener("click", () => {
+  const toggleMuteState = () => {
     state.muted = !state.muted;
-    el.audio.volume = state.muted ? 0 : state.volume;
-    el.muteBtn.innerHTML = state.muted ? SVG_MUTED : SVG_SPEAKER;
+    syncVolumeUi();
     savePlaybackState(true);
+  };
+  el.muteBtn.addEventListener("click", toggleMuteState);
+  el.sheetMuteBtn?.addEventListener("click", toggleMuteState);
+  el.sheetMaxVolBtn?.addEventListener("click", () => {
+    state.muted = false;
+    state.volume = 1;
+    syncVolumeUi();
+    savePlaybackState(true);
+  });
+  el.sheetDeviceBtn?.addEventListener("click", () => {
+    setSheetTab(activeSheetTab === "queue" ? "art" : "queue");
   });
 
   el.seekSlider.addEventListener("input", () => {
@@ -3143,7 +3427,7 @@ async function init() {
     el.currentTimeText.textContent = curStr;
     el.durationTimeText.textContent = durStr;
     el.sheetCurrentTime.textContent = curStr;
-    el.sheetDurationTime.textContent = durStr;
+    el.sheetDurationTime.textContent = formatSheetRightTime(cur, dur);
     if (dur > 0) {
       const val = Math.round((cur / dur) * 1000);
       syncSeekSliders(val);
